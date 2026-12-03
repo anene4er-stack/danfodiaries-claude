@@ -368,6 +368,31 @@ const LAWS = [
 
 // ---------- Rendering results ----------
 
+// ---------- Usage counts (anonymous) ----------
+
+// A random id kept in this browser, so return visits can be counted. It is not linked
+// to an account, and events carry only the event name and which law or page it was.
+const VISITOR_KEY = 'dd-visitor';
+function visitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(VISITOR_KEY, id); }
+    return id;
+  } catch { return null; }
+}
+function track(event, props = {}) {
+  const id = visitorId();
+  if (!id) return;
+  try {
+    fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, visitorId: id, props }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch { /* counting must never break the page */ }
+}
+
 // ---------- Sign-in (shown only when the server has Supabase configured) ----------
 
 const SESSION_KEY = 'dd-session';
@@ -464,6 +489,7 @@ function renderAccount() {
     try {
       if (action === 'signup') {
         const data = await supabaseAuth(`signup?redirect_to=${encodeURIComponent(redirectTo())}`, { email: email.value, password: password.value });
+        track('signup');
         if (data.access_token) { writeSession(toSession(data, email.value)); renderAccount(); return; }
         note.textContent = `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it, then sign in here. No email after 10 minutes? Use “Resend confirmation email”.`;
         resend.hidden = false;
@@ -473,6 +499,7 @@ function renderAccount() {
       } else {
         const data = await supabaseAuth('token?grant_type=password', { email: email.value, password: password.value });
         writeSession(toSession(data, email.value));
+        track('signin');
         renderAccount();
       }
     } catch (err) {
@@ -627,6 +654,7 @@ async function showLaw(id) {
     runBtn.disabled = true;
     try {
       assessOut.replaceChildren(renderAssessment(law, await api(`/api/${law.id}/assess`, request), request));
+      track('assessment_run', { law: law.id });
     } catch (err) {
       assessOut.replaceChildren(h('p', { class: 'error' }, err.message));
     } finally {
@@ -647,6 +675,7 @@ async function showLaw(id) {
     try {
       const r = await api(`/api/${law.id}/reflect`, { title: title.value || undefined, content: entry.value });
       reflectOut.replaceChildren(h('div', { class: 'result card reflection' }, h('h3', {}, r.title), markdown(r.reflection)));
+      track('reflection_written', { law: law.id });
     } catch (err) {
       const keyProblem = /401|authentication_error|invalid x-api-key/i.test(err.message);
       reflectOut.replaceChildren(h('p', { class: 'error' },
@@ -676,7 +705,9 @@ function init() {
   }
   const route = () => {
     const id = location.hash.slice(1);
-    if (id && id !== 'about' && LAWS.some((l) => l.id === id)) return showLaw(id);
+    const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
+    track('page_view', { page: isLaw ? id : 'about' });
+    if (isLaw) return showLaw(id);
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'about')));
     showAbout();
   };

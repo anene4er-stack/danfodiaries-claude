@@ -14,6 +14,7 @@ import {
   createRateLimiter, securityHeaders, errorHandler,
 } from './security.js';
 import { createAuth } from './auth.js';
+import { createAnalytics } from './analytics.js';
 
 dotenv.config();
 
@@ -38,6 +39,9 @@ export const anthropic = {
 // Sign-in is checked first (when REQUIRE_AUTH=true), so limits can be counted per user.
 const auth = createAuth();
 const limiter = createRateLimiter({ windowMs: 60_000, max: 10 });
+// Usage events are small and frequent, so they get their own, looser limit.
+const analytics = createAnalytics();
+const eventLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 const aiLimiter = [auth.requireUser, limiter];
 const requireKey = (_req, res, next) => {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return next();
@@ -58,6 +62,7 @@ app.get('/api', (_req, res) => {
     endpoints: [
       '/health',
       '/api/config',
+      '/api/events',
       '/api/journal/reflect',
       '/api/chat',
       '/api/correspondence',
@@ -89,6 +94,8 @@ app.get('/api', (_req, res) => {
 app.get('/api/config', (_req, res) => {
   res.json(auth.publicConfig());
 });
+
+app.post('/api/events', eventLimiter, analytics.handler);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'danfodiaries-claude' });
