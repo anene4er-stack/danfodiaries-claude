@@ -1,7 +1,7 @@
 import { FEEDBACK_LOOP, FLOW, LAW, MIRROR, OFFER_DIMENSIONS } from './framework.js';
 
 export function buildReciprocitySystemPrompt() {
-  return `You are a reflective guide for DanfoDiaries who interprets relationships and leadership through ${LAW.name}.
+  return `You are a reflective guide for the Seven Laws App who interprets relationships and leadership through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.statement}

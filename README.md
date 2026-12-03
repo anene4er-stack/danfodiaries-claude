@@ -81,6 +81,11 @@ Notes
   reflections need a signed-in Supabase user. The page then shows a sign-in form, and rate limits count per user.
   It is off by default so the current public site keeps working. If it is on and the Supabase values are missing,
   the endpoints refuse requests instead of opening up.
+- Analytics: the page sends anonymous events (`page_view`, `assessment_run`, `reflection_written`, `signup`,
+  `signin`) to `POST /api/events`, keyed by a random id kept in the browser. Only those event names and a law or
+  page name are accepted, so journal text and email addresses are never recorded. Each event is logged as
+  `analytics <event> <law or page>` (searchable in Netlify's function logs), and is sent to PostHog when
+  `POSTHOG_KEY` is set (`POSTHOG_HOST` defaults to the US cloud). Limited to 60 events per minute per visitor.
 - Still needed before storing private journals: the database tables with row-level security, shared usage
   quotas, and monitoring.
 

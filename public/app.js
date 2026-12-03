@@ -1,4 +1,4 @@
-// DanfoDiaries web page: one tab per law, an assessment form and a reflection box.
+// Seven Laws App web page: one tab per law, an assessment form and a reflection box.
 // Everything from the server or the user is inserted as text, never as HTML.
 
 // ---------- DOM helpers ----------
@@ -368,11 +368,38 @@ const LAWS = [
 
 // ---------- Rendering results ----------
 
+// ---------- Usage counts (anonymous) ----------
+
+// A random id kept in this browser, so return visits can be counted. It is not linked
+// to an account, and events carry only the event name and which law or page it was.
+const VISITOR_KEY = 'dd-visitor';
+function visitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(VISITOR_KEY, id); }
+    return id;
+  } catch { return null; }
+}
+function track(event, props = {}) {
+  const id = visitorId();
+  if (!id) return;
+  try {
+    fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, visitorId: id, props }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch { /* counting must never break the page */ }
+}
+
 // ---------- Sign-in (shown only when the server has Supabase configured) ----------
 
 const SESSION_KEY = 'dd-session';
 let signInConfig = null;
 let current = null; // { accessToken, refreshToken, expiresAt, email }
+let notice = null; // a one-off message for the sign-in box
+let noticeIsError = false;
 
 function readSession() {
   try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch { return null; }
@@ -394,6 +421,20 @@ async function supabaseAuth(path, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error_description || data.msg || data.message || 'Sign-in failed.');
   return data;
+}
+
+// Where Supabase's email links send people back to: this page, wherever it is hosted.
+// Supabase only follows it if the address is allowed under Authentication → URL Configuration.
+const redirectTo = () => `${location.origin}${location.pathname}`;
+
+// After a confirmation link, Supabase returns here with the session (or an error) in the
+// address after "#". Returns { session } or { error } for such an address, otherwise null.
+function readAuthRedirect(hash) {
+  if (!/(^|[#&])(access_token|error_description|error)=/.test(hash)) return null;
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  if (params.get('access_token')) return { session: toSession(Object.fromEntries(params), undefined) };
+  const reason = params.get('error_description') || params.get('error') || 'The link could not be used.';
+  return { error: reason.replace(/\+/g, ' ') };
 }
 
 function toSession(data, fallbackEmail) {
@@ -432,31 +473,46 @@ function renderAccount() {
   }
   const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', required: true });
   const password = h('input', { type: 'password', placeholder: 'Password (8+ characters)', autocomplete: 'current-password', required: true, minlength: 8 });
-  const note = h('p', { class: 'hint' }, 'Sign in to use reflections.');
+  const note = h('p', { class: 'hint' }, notice || 'Sign in to use reflections.');
+  if (noticeIsError) note.className = 'error';
+  notice = null;
+  noticeIsError = false;
+  const resend = h('button', { type: 'button', class: 'small', hidden: true, 'data-action': 'resend' }, 'Resend confirmation email');
   const form = h('form', { class: 'account-form' }, email, password,
     h('button', { type: 'submit', class: 'small' }, 'Sign in'),
     h('button', { type: 'button', class: 'small', 'data-action': 'signup' }, 'Create account'),
+    resend,
     note);
   const run = async (action) => {
     note.className = 'hint';
     note.textContent = 'Working…';
     try {
       if (action === 'signup') {
-        const data = await supabaseAuth('signup', { email: email.value, password: password.value });
+        const data = await supabaseAuth(`signup?redirect_to=${encodeURIComponent(redirectTo())}`, { email: email.value, password: password.value });
+        track('signup');
         if (data.access_token) { writeSession(toSession(data, email.value)); renderAccount(); return; }
-        note.textContent = 'Account created. Check your email to confirm it, then sign in.';
+        note.textContent = `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it, then sign in here. No email after 10 minutes? Use “Resend confirmation email”.`;
+        resend.hidden = false;
+      } else if (action === 'resend') {
+        await supabaseAuth(`resend?redirect_to=${encodeURIComponent(redirectTo())}`, { type: 'signup', email: email.value });
+        note.textContent = `Asked for another confirmation email for ${email.value}. Check your inbox and spam folder. If you already confirmed, just sign in.`;
       } else {
         const data = await supabaseAuth('token?grant_type=password', { email: email.value, password: password.value });
         writeSession(toSession(data, email.value));
+        track('signin');
         renderAccount();
       }
     } catch (err) {
       note.className = 'error';
-      note.textContent = err.message;
+      note.textContent = /not confirmed/i.test(err.message)
+        ? 'This email address is not confirmed yet. Open the link in the confirmation email, or use “Resend confirmation email”.'
+        : err.message;
+      if (/not confirmed/i.test(err.message)) resend.hidden = false;
     }
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); run('signin'); });
   form.querySelector('[data-action="signup"]').addEventListener('click', () => { if (form.reportValidity()) run('signup'); });
+  resend.addEventListener('click', () => { if (email.reportValidity()) run('resend'); });
   box.replaceChildren(form);
 }
 
@@ -466,6 +522,24 @@ async function loadAccount() {
     signInConfig = config.signIn || null;
   } catch { signInConfig = null; }
   current = readSession();
+  const redirect = signInConfig ? readAuthRedirect(location.hash) : null;
+  if (redirect) {
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    if (redirect.session) {
+      writeSession(redirect.session);
+      if (!current.email) {
+        try {
+          const res = await fetch(`${signInConfig.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+            headers: { apikey: signInConfig.supabaseAnonKey, Authorization: `Bearer ${current.accessToken}` },
+          });
+          if (res.ok) writeSession({ ...current, email: (await res.json()).email });
+        } catch { /* the email is only for display */ }
+      }
+    } else {
+      notice = `That link did not work: ${redirect.error.replace(/\.?$/, '.')} Sign in, or use “Resend confirmation email”.`;
+      noticeIsError = true;
+    }
+  }
   renderAccount();
 }
 
@@ -533,7 +607,7 @@ const ABOUT_LAWS = [
 function showAbout() {
   const main = document.getElementById('law');
   main.replaceChildren(
-    h('h2', {}, 'About DanfoDiaries'),
+    h('h2', {}, 'About Seven Laws App'),
     h('p', {}, 'Seven laws for reading your life and work. Each law turns a set of ideas into a self-check you can fill in. Pick a law below, or use the tabs above.'),
     h('section', { class: 'card' },
       h('h3', {}, 'Two things on every tab'),
@@ -580,6 +654,7 @@ async function showLaw(id) {
     runBtn.disabled = true;
     try {
       assessOut.replaceChildren(renderAssessment(law, await api(`/api/${law.id}/assess`, request), request));
+      track('assessment_run', { law: law.id });
     } catch (err) {
       assessOut.replaceChildren(h('p', { class: 'error' }, err.message));
     } finally {
@@ -600,6 +675,7 @@ async function showLaw(id) {
     try {
       const r = await api(`/api/${law.id}/reflect`, { title: title.value || undefined, content: entry.value });
       reflectOut.replaceChildren(h('div', { class: 'result card reflection' }, h('h3', {}, r.title), markdown(r.reflection)));
+      track('reflection_written', { law: law.id });
     } catch (err) {
       const keyProblem = /401|authentication_error|invalid x-api-key/i.test(err.message);
       reflectOut.replaceChildren(h('p', { class: 'error' },
@@ -629,7 +705,9 @@ function init() {
   }
   const route = () => {
     const id = location.hash.slice(1);
-    if (id && id !== 'about' && LAWS.some((l) => l.id === id)) return showLaw(id);
+    const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
+    track('page_view', { page: isLaw ? id : 'about' });
+    if (isLaw) return showLaw(id);
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'about')));
     showAbout();
   };
