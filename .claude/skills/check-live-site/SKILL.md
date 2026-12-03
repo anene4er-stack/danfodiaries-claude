@@ -1,9 +1,11 @@
 ---
 name: check-live-site
-description: Check that the live DanfoDiaries site on Netlify (danfodiaries-laws.netlify.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
+description: Check that the live Seven Laws App site on Netlify (danfodiaries-laws.netlify.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
 ---
 
-# Check the live DanfoDiaries site
+# Check the live Seven Laws App site
+
+The site was called DanfoDiaries until December 2026; the Netlify project, web address and repository still use that name.
 
 The site is the Netlify project **danfodiaries-laws**:
 
@@ -34,6 +36,11 @@ curl -s $B/health; echo
 # Assessment: runs without Claude, so it costs nothing
 curl -s -w ' %{http_code}\n' -X POST -H 'Content-Type: application/json' \
   -d '{"scale":"anxiety-excitement","position":2}' $B/api/polarity/assess | tail -c 200
+# Analytics: a valid event is accepted, anything else is refused
+curl -s -w ' %{http_code}\n' -X POST -H 'Content-Type: application/json' \
+  -d '{"event":"page_view","visitorId":"livecheck-0000-0000-0000-000000000001","props":{"page":"about"}}' $B/api/events
+curl -s -w ' %{http_code}\n' -X POST -H 'Content-Type: application/json' \
+  -d '{"event":"not_an_event","visitorId":"livecheck-0000-0000-0000-000000000001"}' $B/api/events
 # Reflection: calls Claude once if a valid key is set
 curl -s -D - -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
   -d '{"content":"A short test entry."}' $B/api/rhythm/reflect | grep -iE '^x-nf-request-id|^\{|^[0-9]{3}$'
@@ -42,9 +49,10 @@ curl -s -D - -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
 What a healthy site returns:
 
 - Every GET returns 200.
-- The page title is "DanfoDiaries · The Laws".
+- The page title is "Seven Laws App", and `/api` reports `"name":"Seven Laws App API"`.
 - `/health` returns `{"status":"ok",...}`.
 - The assessment returns 200 with JSON.
+- The valid analytics event returns 202 `{"ok":true}` and the unknown one returns 400. Each accepted event is logged as `analytics <event> <law or page>`, so a `get-request-logs` search for `LogText` `analytics page_view` should find the test event. The check adds one test page view to the counts.
 
 ## 3. Read the reflection result
 
