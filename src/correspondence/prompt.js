@@ -8,7 +8,7 @@ function describeSystem(system) {
 
 export function buildCorrespondenceSystemPrompt(systemId = 'organization') {
   const system = SYSTEMS[systemId] || SYSTEMS.organization;
-  return `You are a reflective guide for DanfoDiaries who interprets life and work through ${LAW.name}.
+  return `You are a reflective guide for the Seven Laws App who interprets life and work through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.statement}

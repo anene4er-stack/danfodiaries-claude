@@ -57,7 +57,7 @@ app.use(express.static(publicDir));
 
 app.get('/api', (_req, res) => {
   res.json({
-    name: 'DanfoDiaries Claude API',
+    name: 'Seven Laws App API',
     status: 'ok',
     endpoints: [
       '/health',
@@ -144,7 +144,7 @@ app.post('/api/journal/reflect', ...aiLimiter, requireKey, async (req, res) => {
 
   try {
     const prompt = `
-You are a thoughtful journaling assistant for DanfoDiaries.
+You are a thoughtful journaling assistant for the Seven Laws App.
 
 Title: ${title || 'Untitled entry'}
 Mood: ${mood}
@@ -194,6 +194,6 @@ app.use(errorHandler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   app.listen(port, () => {
-    console.log(`DanfoDiaries Claude app listening on http://localhost:${port}`);
+    console.log(`Seven Laws App listening on http://localhost:${port}`);
   });
 }

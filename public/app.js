@@ -1,4 +1,4 @@
-// DanfoDiaries web page: one tab per law, an assessment form and a reflection box.
+// Seven Laws App web page: one tab per law, an assessment form and a reflection box.
 // Everything from the server or the user is inserted as text, never as HTML.
 
 // ---------- DOM helpers ----------
@@ -607,7 +607,7 @@ const ABOUT_LAWS = [
 function showAbout() {
   const main = document.getElementById('law');
   main.replaceChildren(
-    h('h2', {}, 'About DanfoDiaries'),
+    h('h2', {}, 'About Seven Laws App'),
     h('p', {}, 'Seven laws for reading your life and work. Each law turns a set of ideas into a self-check you can fill in. Pick a law below, or use the tabs above.'),
     h('section', { class: 'card' },
       h('h3', {}, 'Two things on every tab'),

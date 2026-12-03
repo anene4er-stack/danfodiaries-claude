@@ -1,7 +1,7 @@
 import { CYCLE, FLOW, LAW, PATHS, RECIPROCITY, TERMS } from './framework.js';
 
 export function buildCultivationSystemPrompt() {
-  return `You are a reflective guide for DanfoDiaries who interprets life and work through ${LAW.name}.
+  return `You are a reflective guide for the Seven Laws App who interprets life and work through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.axiom}

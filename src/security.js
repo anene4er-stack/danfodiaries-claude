@@ -8,7 +8,7 @@ export const MAX_FOCUS_CHARS = 500;
 export const MAX_CHAT_CHARS = 4000;
 
 // Instructions for /api/chat live on the server only. Clients cannot change them.
-export const CHAT_SYSTEM_PROMPT = 'You are a helpful writing assistant for DanfoDiaries.';
+export const CHAT_SYSTEM_PROMPT = 'You are a helpful writing assistant for the Seven Laws App.';
 
 export const GENERIC_ERROR = 'Something went wrong while contacting the assistant. Please try again shortly.';
 
