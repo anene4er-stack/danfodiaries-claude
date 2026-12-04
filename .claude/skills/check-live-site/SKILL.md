@@ -1,9 +1,9 @@
 ---
 name: check-live-site
-description: Check that the live Seven Laws App site on Netlify (danfodiaries-laws.netlify.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
+description: Check that the live 7 Laws App site on Netlify (danfodiaries-laws.netlify.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
 ---
 
-# Check the live Seven Laws App site
+# Check the live 7 Laws App site
 
 The site was called DanfoDiaries until December 2026; the Netlify project, web address and repository still use that name.
 
@@ -49,7 +49,7 @@ curl -s -D - -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
 What a healthy site returns:
 
 - Every GET returns 200.
-- The page title is "Seven Laws App", and `/api` reports `"name":"Seven Laws App API"`.
+- The page title is "7 Laws App", and `/api` reports `"name":"7 Laws App API"`.
 - `/health` returns `{"status":"ok",...}`.
 - The assessment returns 200 with JSON.
 - The valid analytics event returns 202 `{"ok":true}` and the unknown one returns 400. Each accepted event is logged as `analytics <event> <law or page>`, so a `get-request-logs` search for `LogText` `analytics page_view` should find the test event. The check adds one test page view to the counts.

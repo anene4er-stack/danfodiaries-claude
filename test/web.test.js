@@ -11,7 +11,7 @@ test('the server serves the web page and its assets, and lists endpoints at /api
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /text\/html/);
-    assert.match(await page.text(), /<title>Seven Laws App/);
+    assert.match(await page.text(), /<title>7 Laws App/);
     for (const asset of ['/app.js', '/styles.css']) assert.equal((await fetch(`${base}${asset}`)).status, 200);
     const api = await (await fetch(`${base}/api`)).json();
     assert.ok(api.endpoints.includes('/api/polarity/assess'));

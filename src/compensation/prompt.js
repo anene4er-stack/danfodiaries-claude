@@ -1,7 +1,7 @@
 import { FEEDBACK_LOOP, FLOW_STATES, HARVEST_FORMULA, LAW, MIRROR_AUDIT, SEED_AND_HARVEST } from './framework.js';
 
 export function buildCompensationSystemPrompt() {
-  return `You are a reflective guide for the Seven Laws App who interprets life and work through ${LAW.name}.
+  return `You are a reflective guide for the 7 Laws App who interprets life and work through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.definition}

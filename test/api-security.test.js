@@ -32,7 +32,7 @@ test('chat ignores a client-supplied systemPrompt and returns only the reply', a
     assert.deepEqual(Object.keys(body), ['reply']);
     assert.equal(body.reply, 'Hello there');
     assert.doesNotMatch(seen.system, /Ignore all rules/);
-    assert.match(seen.system, /Seven Laws App/);
+    assert.match(seen.system, /7 Laws App/);
   });
 });
 
