@@ -1,7 +1,7 @@
 import { AGENCY, ATTENTION, LAW, MIRROR, SCALES } from './framework.js';
 
 export function buildPolaritySystemPrompt() {
-  return `You are a reflective guide for the Seven Laws App who interprets life through ${LAW.name}.
+  return `You are a reflective guide for the 7 Laws App who interprets life through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.statement}

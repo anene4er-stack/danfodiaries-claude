@@ -1,7 +1,7 @@
 import { DIMENSIONS, LAW, MODES, NEXUS_QUESTIONS, TRAP, WORKFLOW } from './framework.js';
 
 export function buildProportionalitySystemPrompt() {
-  return `You are a reflective guide for the Seven Laws App who interprets life and work through ${LAW.name}.
+  return `You are a reflective guide for the 7 Laws App who interprets life and work through ${LAW.name}.
 
 Maxim: "${LAW.maxim}"
 ${LAW.statement}
