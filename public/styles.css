@@ -96,3 +96,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; 
 .account-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .account-form input { width: auto; flex: 1 1 160px; }
 .account-form .hint, .account-form .error { flex-basis: 100%; margin: 0; }
+/* History */
+.history-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; }
+.history-item { margin: 10px 0; }
+.history-item > summary { cursor: pointer; line-height: 1.5; }
+.history-item .summary-line { color: var(--muted); font-size: .9rem; }
+.history-item .when { color: var(--muted); font-size: .9rem; }
+.history-item .entry { white-space: pre-wrap; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.saved a { font-weight: 600; }

@@ -469,11 +469,12 @@ function renderAccount() {
   if (current) {
     box.replaceChildren(h('p', { class: 'hint' }, `Signed in as ${current.email || 'your account'} `,
       h('button', { type: 'button', class: 'small', onclick: () => { writeSession(null); renderAccount(); } }, 'Sign out')));
+    refreshHistoryView();
     return;
   }
   const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', required: true });
   const password = h('input', { type: 'password', placeholder: 'Password (8+ characters)', autocomplete: 'current-password', required: true, minlength: 8 });
-  const note = h('p', { class: 'hint' }, notice || 'Sign in to use reflections.');
+  const note = h('p', { class: 'hint' }, notice || 'Sign in to save your results to History and to use reflections.');
   if (noticeIsError) note.className = 'error';
   notice = null;
   noticeIsError = false;
@@ -510,6 +511,7 @@ function renderAccount() {
       if (/not confirmed/i.test(err.message)) resend.hidden = false;
     }
   };
+  refreshHistoryView();
   form.addEventListener('submit', (e) => { e.preventDefault(); run('signin'); });
   form.querySelector('[data-action="signup"]').addEventListener('click', () => { if (form.reportValidity()) run('signup'); });
   resend.addEventListener('click', () => { if (email.reportValidity()) run('resend'); });
@@ -543,12 +545,12 @@ async function loadAccount() {
   renderAccount();
 }
 
-async function api(path, body) {
+async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
   const token = await freshToken();
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await fetch(path, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({ error: `The server answered ${res.status}.` }));
   if (res.status === 401 && current) { writeSession(null); renderAccount(); }
   if (!res.ok) throw new Error(data.error || `The server answered ${res.status}.`);
@@ -563,8 +565,107 @@ function renderAssessment(law, result, request) {
     h('ol', { class: 'recs' }, result.recommendations.map((r) =>
       h('li', {}, h('strong', {}, r.practice ?? r.step), h('br'), h('span', { class: 'reason' }, r.reason), h('br'), r.action))),
     h('details', {}, h('summary', {}, 'Request sent'), h('pre', {}, JSON.stringify(request, null, 2))),
-    h('details', {}, h('summary', {}, 'Full JSON response'), h('pre', {}, JSON.stringify(result, null, 2))),
+    h('details', {}, h('summary', {}, 'Full JSON response'), h('pre', {}, JSON.stringify(withoutSaved(result), null, 2))),
   );
+}
+
+function withoutSaved(result) {
+  const { saved, ...rest } = result || {};
+  return rest;
+}
+
+// A line under a result saying whether it was saved to History.
+function savedNote(result) {
+  if (result && result.saved) return h('p', { class: 'hint saved' }, 'Saved to your ', h('a', { href: '#history' }, 'History'), '.');
+  if (result && 'saved' in result) return h('p', { class: 'hint' }, 'This could not be saved to your History this time.');
+  if (signInConfig && !current) return h('p', { class: 'hint' }, 'Sign in at the top of the page to save results to your History.');
+  return null;
+}
+
+// ---------- History ----------
+
+const LAW_NAMES = {
+  correspondence: 'Correspondence', proportionality: 'Proportionality', cultivation: 'Cultivation',
+  compensation: 'Compensation', reciprocity: 'Reciprocity', rhythm: 'Rhythm', polarity: 'Polarity',
+};
+let historyFilter = '';
+
+const when = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+function historySummary(item) {
+  if (item.kind === 'reflection') {
+    const title = item.title && item.title !== 'Untitled entry' ? item.title : '';
+    const start = String(item.input?.content || '').replace(/\s+/g, ' ').trim();
+    return title || (start.length > 90 ? `${start.slice(0, 90)}…` : start) || 'Untitled entry';
+  }
+  const law = LAWS.find((l) => l.id === item.law);
+  try { return law ? law.headline(item.result)[0] : 'Assessment'; } catch { return 'Assessment'; }
+}
+
+function renderHistoryItem(item, onDelete) {
+  const law = LAWS.find((l) => l.id === item.law);
+  const body = item.kind === 'reflection'
+    ? h('div', { class: 'reflection' },
+      item.input?.content ? h('details', {}, h('summary', {}, 'Your entry'), h('p', { class: 'entry' }, item.input.content)) : null,
+      markdown(String(item.result?.reflection || '')))
+    : (law && item.result?.recommendations ? renderAssessment(law, item.result, item.input) : h('pre', {}, JSON.stringify(item.result, null, 2)));
+  const del = h('button', { type: 'button', class: 'small' }, 'Delete');
+  del.addEventListener('click', async () => {
+    if (!window.confirm('Delete this from your History? This cannot be undone.')) return;
+    del.disabled = true;
+    try { await api(`/api/history/${item.id}`, undefined, 'DELETE'); onDelete(); } catch (err) { del.disabled = false; window.alert(err.message); }
+  });
+  return h('details', { class: 'card history-item' },
+    h('summary', {},
+      h('span', { class: 'badge' }, item.kind === 'reflection' ? 'Reflection' : 'Assessment'),
+      ' ', h('strong', {}, LAW_NAMES[item.law] || item.law), ' · ', h('span', { class: 'when' }, when(item.created_at)),
+      h('br'), h('span', { class: 'summary-line' }, historySummary(item))),
+    body,
+    h('p', {}, del));
+}
+
+async function showHistory() {
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'history')));
+  const main = document.getElementById('law');
+  const heading = [h('h2', {}, 'History'), h('p', {}, 'Your saved assessments and reflections, newest first. Only you can see them.')];
+  if (!signInConfig) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'History needs sign-in, which is not set up on this site.')); return; }
+  if (!current) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'Sign in at the top of the page to see your History. Assessments and reflections you run while signed in are saved here.')); return; }
+
+  main.replaceChildren(...heading, h('p', { class: 'loading' }, 'Loading…'));
+  let data;
+  try {
+    data = await api(`/api/history${historyFilter ? `?law=${historyFilter}` : ''}`);
+  } catch (err) {
+    if (location.hash === '#history') main.replaceChildren(...heading, h('p', { class: 'error' }, err.message));
+    return;
+  }
+  if (location.hash !== '#history') return;
+
+  const filter = h('select', { 'aria-label': 'Show', value: historyFilter },
+    h('option', { value: '' }, 'All laws'),
+    Object.entries(LAW_NAMES).map(([id, name]) => h('option', { value: id }, name)));
+  filter.addEventListener('change', () => { historyFilter = filter.value; showHistory(); });
+  const { usedToday = 0, dailyLimit } = data.reflections || {};
+  const items = data.items || [];
+  main.replaceChildren(
+    ...heading,
+    h('div', { class: 'history-bar' },
+      h('label', { class: 'inline' }, 'Show ', filter),
+      dailyLimit ? h('span', { class: 'hint' }, `Reflections today: ${usedToday} of ${dailyLimit}`) : null),
+    items.length
+      ? h('div', { class: 'history-list' }, items.map((item) => renderHistoryItem(item, showHistory)))
+      : h('p', { class: 'hint' }, historyFilter
+        ? `Nothing saved for ${LAW_NAMES[historyFilter]} yet.`
+        : 'Nothing saved yet. Run an assessment or write a reflection on any law tab and it will appear here.'),
+    items.length >= 100 ? h('p', { class: 'hint' }, 'Showing your 100 most recent items.') : null,
+  );
+}
+
+function refreshHistoryView() {
+  if (location.hash === '#history') showHistory();
 }
 
 // A small Markdown reader for Claude's reflections: headings, lists, bold, paragraphs.
@@ -615,6 +716,7 @@ function showAbout() {
         h('li', {}, h('strong', {}, 'Assessment. '), 'Answer a short form, mostly 1–5 ratings and a few choices. The page scores your answers with fixed rules and returns a diagnosis plus numbered recommendations, each with a reason and an action. This does not use Claude, so it gives the same answer every time.'),
         h('li', {}, h('strong', {}, 'Reflection. '), 'Paste a journal entry and Claude reads it through the lens of that law. This only works where an Anthropic API key is set up; otherwise you will see a message saying so.'),
       ),
+      h('p', {}, h('strong', {}, 'History. '), 'When you are signed in, every assessment and reflection is saved to your ', h('a', { href: '#history' }, 'History'), ', where you can read it again or delete it. Only you can see it.'),
     ),
     h('section', { class: 'card' },
       h('h3', {}, 'The seven laws'),
@@ -653,7 +755,8 @@ async function showLaw(id) {
     const request = form.collect();
     runBtn.disabled = true;
     try {
-      assessOut.replaceChildren(renderAssessment(law, await api(`/api/${law.id}/assess`, request), request));
+      const result = await api(`/api/${law.id}/assess`, request);
+      assessOut.replaceChildren(renderAssessment(law, result, request), savedNote(result) || '');
       track('assessment_run', { law: law.id });
     } catch (err) {
       assessOut.replaceChildren(h('p', { class: 'error' }, err.message));
@@ -674,7 +777,7 @@ async function showLaw(id) {
     reflectOut.replaceChildren(h('p', { class: 'hint' }, 'Claude is reading your entry…'));
     try {
       const r = await api(`/api/${law.id}/reflect`, { title: title.value || undefined, content: entry.value });
-      reflectOut.replaceChildren(h('div', { class: 'result card reflection' }, h('h3', {}, r.title), markdown(r.reflection)));
+      reflectOut.replaceChildren(h('div', { class: 'result card reflection' }, h('h3', {}, r.title), markdown(r.reflection)), savedNote(r) || '');
       track('reflection_written', { law: law.id });
     } catch (err) {
       const keyProblem = /401|authentication_error|invalid x-api-key/i.test(err.message);
@@ -703,9 +806,11 @@ function init() {
   for (const law of LAWS) {
     tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': law.id, onclick: () => { location.hash = law.id; } }, names[law.id]));
   }
+  tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': 'history', onclick: () => { location.hash = 'history'; } }, 'History'));
   const route = () => {
     const id = location.hash.slice(1);
     const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
+    if (id === 'history') { track('page_view', { page: 'history' }); return showHistory(); }
     track('page_view', { page: isLaw ? id : 'about' });
     if (isLaw) return showLaw(id);
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'about')));

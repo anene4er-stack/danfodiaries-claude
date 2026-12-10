@@ -86,8 +86,14 @@ Notes
   page name are accepted, so journal text and email addresses are never recorded. Each event is logged as
   `analytics <event> <law or page>` (searchable in Netlify's function logs), and is sent to PostHog when
   `POSTHOG_KEY` is set (`POSTHOG_HOST` defaults to the US cloud). Limited to 60 events per minute per visitor.
-- Still needed before storing private journals: the database tables with row-level security, shared usage
-  quotas, and monitoring.
+- History: when someone is signed in, each assessment and reflection is saved to the Supabase table
+  `history_entries`, and the History tab lists them (newest 100, filter by law) and lets them delete any item.
+  Signed-in people also get a daily reflection limit (`REFLECTIONS_PER_DAY`, default 10, counted per UTC day in
+  `reflection_usage`). The server talks to Supabase with the person's own sign-in token, so row-level security
+  limits everyone to their own rows; no service key is used. Set it up once by running `supabase/history.sql`
+  in Supabase (SQL Editor, New query, paste, Run). Until then everything else works: results are just not saved,
+  the daily limit is not applied, and the History tab says it is not set up yet.
+  Endpoints: `GET /api/history[?law=<law>]` and `DELETE /api/history/:id`, both needing sign-in.
 
 Law of Correspondence ("As above, so below")
 This feature is built from the "System of Correspondence" design doc and the notes on "The Below".

@@ -1,0 +1,226 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+
+process.env.ANTHROPIC_API_KEY ||= 'test-key';
+process.env.SUPABASE_URL = 'https://proj.supabase.co';
+process.env.SUPABASE_ANON_KEY = 'anon-key';
+process.env.SUPABASE_JWT_SECRET = 'test-secret';
+process.env.REQUIRE_AUTH = 'true';
+delete process.env.REFLECTIONS_PER_DAY;
+
+const { default: handler } = await import('../netlify/functions/api.mjs');
+const { anthropic } = await import('../src/server.js');
+const { createHistoryStore, dailyReflectionLimit } = await import('../src/history.js');
+
+const context = { requestId: 'test', site: {}, deploy: {}, account: {}, server: {}, params: {}, cookies: { get() {}, set() {}, delete() {} } };
+
+function token(sub = '11111111-1111-4111-8111-111111111111', secret = 'test-secret') {
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const head = enc({ alg: 'HS256', typ: 'JWT' });
+  const body = enc({ sub, aud: 'authenticated', email: 'a@example.com', exp: Math.floor(Date.now() / 1000) + 3600 });
+  const sig = crypto.createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
+let ipCounter = 0;
+function call(method, path, { body, auth } = {}) {
+  const headers = { 'x-nf-client-connection-ip': `10.0.0.${++ipCounter % 250}` };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (auth) headers.authorization = `Bearer ${auth}`;
+  return handler(new Request(`https://example.netlify.app${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  }), context);
+}
+
+// Stands in for Supabase's REST API. `routes` answers by method and path prefix.
+let calls;
+let routes;
+const realFetch = globalThis.fetch;
+const realCreate = anthropic.messages.create;
+const quiet = console.error;
+beforeEach(() => {
+  calls = [];
+  routes = {};
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url));
+    if (u.host !== 'proj.supabase.co') return realFetch(url, init);
+    const entry = { method: init.method || 'GET', path: u.pathname.replace('/rest/v1/', ''), search: u.search, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
+    calls.push(entry);
+    const key = Object.keys(routes).find((k) => `${entry.method} ${entry.path}`.startsWith(k));
+    const [status, data] = key ? routes[key](entry) : [500, { message: 'unexpected' }];
+    return new Response(data === undefined ? '' : JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  };
+  console.error = () => {};
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  anthropic.messages.create = realCreate;
+  console.error = quiet;
+});
+
+const savedRow = { id: '22222222-2222-4222-8222-222222222222', created_at: '2026-12-10T12:00:00Z' };
+
+test('an assessment from someone signed out is answered and not saved', async () => {
+  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.recommendations));
+  assert.equal('saved' in body, false);
+  assert.equal(calls.length, 0);
+});
+
+test('a bad token on an assessment counts as signed out', async () => {
+  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 }, auth: token(undefined, 'wrong-secret') });
+  assert.equal(res.status, 200);
+  assert.equal('saved' in (await res.json()), false);
+  assert.equal(calls.length, 0);
+});
+
+test('a signed-in assessment is saved with the person\'s own token', async () => {
+  routes['POST history_entries'] = () => [201, [savedRow]];
+  const t = token();
+  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 }, auth: t });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.saved, savedRow);
+  assert.equal(calls.length, 1);
+  const [save] = calls;
+  assert.equal(save.headers.Authorization, `Bearer ${t}`);
+  assert.equal(save.headers.apikey, 'anon-key');
+  assert.equal(save.body.law, 'polarity');
+  assert.equal(save.body.kind, 'assessment');
+  assert.deepEqual(save.body.input, { scale: 'anxiety-excitement', position: 2 });
+  assert.ok(Array.isArray(save.body.result.recommendations));
+  assert.equal('user_id' in save.body, false, 'the database sets the owner, not the server');
+});
+
+test('an invalid assessment is not saved', async () => {
+  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'nope', position: 9 }, auth: token() });
+  assert.equal(res.status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test('if the history tables are missing, the assessment still works and says it was not saved', async () => {
+  routes['POST history_entries'] = () => [404, { code: 'PGRST205', message: 'missing' }];
+  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 4 }, auth: token() });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).saved, null);
+});
+
+test('a reflection over the daily limit is refused before Claude is called', async () => {
+  let claudeCalls = 0;
+  anthropic.messages.create = async () => { claudeCalls += 1; return { content: [{ type: 'text', text: 'x' }] }; };
+  routes['POST rpc/claim_reflection'] = () => [200, false];
+  const res = await call('POST', '/api/rhythm/reflect', { body: { content: 'A long day.' }, auth: token() });
+  assert.equal(res.status, 429);
+  assert.match((await res.json()).error, /today's 10 reflections/);
+  assert.equal(claudeCalls, 0);
+  assert.deepEqual(calls.map((c) => c.path), ['rpc/claim_reflection']);
+  assert.deepEqual(calls[0].body, { p_limit: 10 });
+});
+
+test('a reflection under the limit is written and saved with the entry', async () => {
+  anthropic.messages.create = async () => ({ content: [{ type: 'text', text: '## Season\nYou are descending.' }] });
+  routes['POST rpc/claim_reflection'] = () => [200, true];
+  routes['POST history_entries'] = () => [201, [savedRow]];
+  const res = await call('POST', '/api/rhythm/reflect', { body: { title: 'Tuesday', content: 'A long day.' }, auth: token() });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.reflection, '## Season\nYou are descending.');
+  assert.deepEqual(body.saved, savedRow);
+  const save = calls.find((c) => c.path === 'history_entries');
+  assert.equal(save.body.kind, 'reflection');
+  assert.equal(save.body.law, 'rhythm');
+  assert.equal(save.body.title, 'Tuesday');
+  assert.equal(save.body.input.content, 'A long day.');
+  assert.equal(save.body.result.reflection, '## Season\nYou are descending.');
+});
+
+test('a failed Claude call is not saved', async () => {
+  anthropic.messages.create = async () => { throw Object.assign(new Error('overloaded'), { status: 529 }); };
+  routes['POST rpc/claim_reflection'] = () => [200, true];
+  const res = await call('POST', '/api/rhythm/reflect', { body: { content: 'A long day.' }, auth: token() });
+  assert.equal(res.status, 502);
+  assert.equal(calls.some((c) => c.path === 'history_entries'), false);
+});
+
+test('without the database set up, reflections still work', async () => {
+  anthropic.messages.create = async () => ({ content: [{ type: 'text', text: 'ok' }] });
+  routes['POST rpc/claim_reflection'] = () => [404, { code: 'PGRST202' }];
+  routes['POST history_entries'] = () => [404, { code: 'PGRST205' }];
+  const res = await call('POST', '/api/polarity/reflect', { body: { content: 'Nervous about my talk.' }, auth: token() });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).saved, null);
+});
+
+test('the general journal endpoint is not part of any law\'s history', async () => {
+  anthropic.messages.create = async () => ({ content: [{ type: 'text', text: 'ok' }] });
+  const res = await call('POST', '/api/journal/reflect', { body: { content: 'A day.' }, auth: token() });
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 0);
+});
+
+test('history needs sign-in', async () => {
+  assert.equal((await call('GET', '/api/history')).status, 401);
+  assert.equal((await call('GET', '/api/history', { auth: token(undefined, 'wrong-secret') })).status, 401);
+  assert.equal(calls.length, 0);
+});
+
+test('history lists the person\'s items and today\'s reflection count', async () => {
+  const items = [{ id: savedRow.id, law: 'rhythm', kind: 'assessment', title: null, input: {}, result: {}, created_at: savedRow.created_at }];
+  routes['GET history_entries'] = () => [200, items];
+  routes['GET reflection_usage'] = () => [200, [{ count: 3 }]];
+  const res = await call('GET', '/api/history?law=rhythm', { auth: token() });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { items, reflections: { usedToday: 3, dailyLimit: 10 } });
+  const list = calls.find((c) => c.path === 'history_entries');
+  assert.match(list.search, /law=eq\.rhythm/);
+  assert.match(list.search, /order=created_at\.desc/);
+  assert.match(list.search, /limit=100/);
+});
+
+test('an unknown law filter is ignored', async () => {
+  routes['GET history_entries'] = () => [200, []];
+  routes['GET reflection_usage'] = () => [200, []];
+  const res = await call('GET', '/api/history?law=evil%26id=neq.0', { auth: token() });
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(calls.find((c) => c.path === 'history_entries').search, /law=/);
+});
+
+test('history says when the database is not set up', async () => {
+  routes['GET history_entries'] = () => [404, { code: 'PGRST205' }];
+  routes['GET reflection_usage'] = () => [404, { code: 'PGRST205' }];
+  const res = await call('GET', '/api/history', { auth: token() });
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).error, /not set up/);
+});
+
+test('deleting checks the id and deletes only through the person\'s token', async () => {
+  assert.equal((await call('DELETE', '/api/history/not-a-uuid', { auth: token() })).status, 400);
+  assert.equal(calls.length, 0);
+
+  routes['DELETE history_entries'] = () => [200, [{ id: savedRow.id }]];
+  const t = token();
+  const res = await call('DELETE', `/api/history/${savedRow.id}`, { auth: t });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { deleted: savedRow.id });
+  assert.match(calls[0].search, new RegExp(`id=eq\\.${savedRow.id}`));
+  assert.equal(calls[0].headers.Authorization, `Bearer ${t}`);
+
+  routes['DELETE history_entries'] = () => [200, []];
+  assert.equal((await call('DELETE', `/api/history/${savedRow.id}`, { auth: t })).status, 404);
+});
+
+test('the daily limit comes from REFLECTIONS_PER_DAY, within 1 to 100', () => {
+  assert.equal(dailyReflectionLimit({}), 10);
+  assert.equal(dailyReflectionLimit({ REFLECTIONS_PER_DAY: '5' }), 5);
+  assert.equal(dailyReflectionLimit({ REFLECTIONS_PER_DAY: '500' }), 100);
+  assert.equal(dailyReflectionLimit({ REFLECTIONS_PER_DAY: 'lots' }), 10);
+  assert.equal(dailyReflectionLimit({ REFLECTIONS_PER_DAY: '0' }), 10);
+});
+
+test('the store is not configured without the Supabase address and public key', () => {
+  assert.equal(createHistoryStore({ env: {} }).configured(), false);
+  assert.equal(createHistoryStore({ env: { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'k' } }).configured(), true);
+});

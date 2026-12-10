@@ -28,7 +28,7 @@ Don't treat a blocked request as "the site is down".
 
 ```bash
 B=https://danfodiaries-laws.netlify.app
-for u in / /app.js /styles.css /api /api/config /health /api/rhythm; do
+for u in / /app.js /styles.css /api /api/config /health /api/rhythm /api/history; do
   echo "$u $(curl -s -o /dev/null -w '%{http_code}' $B$u)"
 done
 curl -s $B/ | grep -o '<title>[^<]*'
@@ -48,10 +48,11 @@ curl -s -D - -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
 
 What a healthy site returns:
 
-- Every GET returns 200.
+- Every GET returns 200, except `/api/history`, which returns 401 without a sign-in token.
 - The page title is "7 Laws App", and `/api` reports `"name":"7 Laws App API"`.
 - `/health` returns `{"status":"ok",...}`.
 - The assessment returns 200 with JSON.
+- `GET /api/history` without a token returns 401 "Please sign in to see your history." A 503 "History is not set up on this site yet" for a signed-in request means `supabase/history.sql` has not been run in Supabase.
 - The valid analytics event returns 202 `{"ok":true}` and the unknown one returns 400. Each accepted event is logged as `analytics <event> <law or page>`, so a `get-request-logs` search for `LogText` `analytics page_view` should find the test event. The check adds one test page view to the counts.
 
 ## 3. Read the reflection result
