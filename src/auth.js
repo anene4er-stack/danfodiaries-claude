@@ -114,11 +114,38 @@ export function createAuth({ env = process.env, fetchImpl, now } = {}) {
 
     try {
       req.user = await verifyToken(match[1], { secret, getKey, now });
+      req.accessToken = match[1];
       return next();
     } catch (error) {
       if (!(error instanceof AuthError)) console.error('Token check failed:', error?.name || 'Error');
       return res.status(401).json({ error: 'Your session is not valid. Please sign in again.' });
     }
+  }
+
+  // Reads a sign-in token if one is sent, whether or not REQUIRE_AUTH is on, so signed-in
+  // people can have their work saved. A missing or bad token just means "not signed in".
+  async function optionalUser(req, _res, next) {
+    if (req.user) return next();
+    req.user = null;
+    const match = /^Bearer (\S+)$/.exec(req.headers?.authorization || '');
+    const { secret, getKey } = keysFromEnv();
+    if (!match || (!secret && !getKey)) return next();
+    try {
+      req.user = await verifyToken(match[1], { secret, getKey, now });
+      req.accessToken = match[1];
+    } catch (error) {
+      if (!(error instanceof AuthError)) console.error('Token check failed:', error?.name || 'Error');
+    }
+    return next();
+  }
+
+  // Always needs a valid sign-in, whatever REQUIRE_AUTH says. Used for a person's own history.
+  async function requireSignedIn(req, res, next) {
+    await optionalUser(req, res, () => {});
+    if (req.user) return next();
+    const { secret, getKey } = keysFromEnv();
+    if (!secret && !getKey) return res.status(503).json({ error: 'Sign-in is not configured on this site yet.' });
+    return res.status(401).json({ error: 'Please sign in to see your history.' });
   }
 
   // Public values the web page needs to show a sign-in form. Never includes secrets.
@@ -130,5 +157,5 @@ export function createAuth({ env = process.env, fetchImpl, now } = {}) {
     };
   }
 
-  return { requireUser, publicConfig };
+  return { requireUser, optionalUser, requireSignedIn, publicConfig };
 }

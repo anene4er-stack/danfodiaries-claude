@@ -15,6 +15,7 @@ import {
 } from './security.js';
 import { createAuth } from './auth.js';
 import { createAnalytics } from './analytics.js';
+import { createHistory } from './history.js';
 
 dotenv.config();
 
@@ -43,6 +44,8 @@ const limiter = createRateLimiter({ windowMs: 60_000, max: 10 });
 const analytics = createAnalytics();
 const eventLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 const aiLimiter = [auth.requireUser, limiter];
+// Signed-in people's assessments and reflections are saved to their history.
+export const history = createHistory();
 const requireKey = (_req, res, next) => {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return next();
   res.status(503).json({
@@ -63,6 +66,8 @@ app.get('/api', (_req, res) => {
       '/health',
       '/api/config',
       '/api/events',
+      '/api/history',
+      '/api/history/:id',
       '/api/journal/reflect',
       '/api/chat',
       '/api/correspondence',
@@ -96,6 +101,8 @@ app.get('/api/config', (_req, res) => {
 });
 
 app.post('/api/events', eventLimiter, analytics.handler);
+
+app.use('/api/history', eventLimiter, auth.requireSignedIn, history.router);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'danfodiaries-claude' });
@@ -180,7 +187,8 @@ Provide:
 
 // Reflections call Claude. Without a key (e.g. a hosted site that only offers
 // assessments), answer every reflect request with a clear message instead of an error.
-app.post('/api/:law/reflect', ...aiLimiter, requireKey);
+app.post('/api/:law/reflect', ...aiLimiter, requireKey, auth.optionalUser, history.claimReflection, history.record('reflection'));
+app.post('/api/:law/assess', auth.optionalUser, history.record('assessment'));
 
 app.use('/api/correspondence', createCorrespondenceRouter({ anthropic, model }));
 app.use('/api/proportionality', createProportionalityRouter({ anthropic, model }));
