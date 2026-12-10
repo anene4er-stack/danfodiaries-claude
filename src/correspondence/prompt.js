@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { BELOW_PROPERTIES, HEALTH_CHECKLIST, LAW, SYSTEMS } from './framework.js';
 
 function describeSystem(system) {
@@ -39,5 +40,7 @@ Read this entry through the Law of Correspondence and respond in Markdown with t
 3. **Correspondences** — 2 to 4 lines in the form "Above -> Below", each with the trait that links them.
 4. **Drift** — where the Below has drifted from the Above the writer wants, if anywhere.
 5. **The Reset** — one small, concrete action for this week to bring the planes back into likeness.
-6. **Reflective question** — one question to sit with.`;
+6. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }

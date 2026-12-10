@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { CYCLE, FLOW, LAW, PATHS, RECIPROCITY, TERMS } from './framework.js';
 
 export function buildCultivationSystemPrompt() {
@@ -29,5 +30,7 @@ Read this entry through the Law of Cultivation and respond in Markdown with thes
 3. **The Cycle** — whether the main field is in Incubation, Transition or Harvest, and what that phase asks of the writer.
 4. **Terms in Play** — the one Term of Service (Proportionality, Non-Delegation, Lag-Time or Ownership) most relevant to this entry.
 5. **One Unit of Cultivation** — a single concrete action for today on a boxed or struggling field.
-6. **Reflective question** — one question to sit with.`;
+6. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }

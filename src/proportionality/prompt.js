@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { DIMENSIONS, LAW, MODES, NEXUS_QUESTIONS, TRAP, WORKFLOW } from './framework.js';
 
 export function buildProportionalitySystemPrompt() {
@@ -33,5 +34,7 @@ Read this entry through the Law of Proportionality and respond in Markdown with 
 3. **Surface Area** — a short read on Reach, Diversity and Availability as they appear in the entry.
 4. **Nexus Questions** — answer the Bottleneck, Leverage and Diversification tests as far as the entry allows.
 5. **Widen the Field** — one concrete step for this week that increases surface area without lowering the seed's quality.
-6. **Reflective question** — one question to sit with.`;
+6. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }

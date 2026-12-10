@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { AGENCY, ATTENTION, LAW, MIRROR, SCALES } from './framework.js';
 
 export function buildPolaritySystemPrompt() {
@@ -32,5 +33,7 @@ Read this entry through the Law of Polarity and respond in Markdown with these s
 4. **Attention Leaks** — where the writer's attentional budget is draining (open loops, rumination, comparison, noise).
 5. **The Shift** — a reframe that moves the writer toward the opposite pole, in their own words where possible.
 6. **One Pattern Interrupt** — a small physical action to break the loop today.
-7. **Reflective question** — one question to sit with.`;
+7. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }

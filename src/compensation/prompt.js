@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { FEEDBACK_LOOP, FLOW_STATES, HARVEST_FORMULA, LAW, MIRROR_AUDIT, SEED_AND_HARVEST } from './framework.js';
 
 export function buildCompensationSystemPrompt() {
@@ -32,5 +33,7 @@ Read this entry through the Law of Compensation and respond in Markdown with the
 4. **The Mirror Audit** — Stop, Trace and Re-Calibrate, applied to this entry.
 5. **The Flow** — where the writer is giving and receiving, and whether gratitude is completing the exchange.
 6. **One Recalibration** — a single change to the input for the next cycle.
-7. **Reflective question** — one question to sit with.`;
+7. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }
