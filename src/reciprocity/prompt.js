@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { FEEDBACK_LOOP, FLOW, LAW, MIRROR, OFFER_DIMENSIONS } from './framework.js';
 
 export function buildReciprocitySystemPrompt() {
@@ -29,5 +30,7 @@ Read this entry through the Law of Reciprocity and respond in Markdown with thes
 4. **Audit the Measure** — is the writer judging others by a measure they would accept for themselves?
 5. **The Flow** — where gratitude is completing the exchange, and where there is a bypass.
 6. **One Generous Seed** — a single thing the writer can give this week, without demanding a return.
-7. **Reflective question** — one question to sit with.`;
+7. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }

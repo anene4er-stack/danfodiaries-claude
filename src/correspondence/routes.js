@@ -1,5 +1,6 @@
 import express from 'express';
 import { checkLengths, sendSafeError } from '../security.js';
+import { REFLECTION_MAX_TOKENS, reflectionText } from '../reflection.js';
 import { getFramework, SYSTEMS } from './framework.js';
 import { assessCorrespondence, ValidationError } from './assess.js';
 import { buildCorrespondenceSystemPrompt, buildCorrespondenceUserPrompt } from './prompt.js';
@@ -46,7 +47,7 @@ export function createCorrespondenceRouter({ anthropic, model }) {
     try {
       const response = await anthropic.messages.create({
         model,
-        max_tokens: 1200,
+        max_tokens: REFLECTION_MAX_TOKENS,
         system: buildCorrespondenceSystemPrompt(system),
         messages: [
           {
@@ -56,10 +57,7 @@ export function createCorrespondenceRouter({ anthropic, model }) {
         ],
       });
 
-      const reflection = response.content
-        .map((part) => (part.type === 'text' ? part.text : ''))
-        .join('\n')
-        .trim();
+      const reflection = reflectionText(response);
 
       res.json({
         title: title || 'Untitled entry',

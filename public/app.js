@@ -660,7 +660,7 @@ async function showHistory() {
       : h('p', { class: 'hint' }, historyFilter
         ? `Nothing saved for ${LAW_NAMES[historyFilter]} yet.`
         : 'Nothing saved yet. Run an assessment or write a reflection on any law tab and it will appear here.'),
-    items.length >= 100 ? h('p', { class: 'hint' }, 'Showing your 100 most recent items.') : null,
+    items.length >= 100 ? h('p', { class: 'hint' }, 'Showing your 100 most recent items.') : '',
   );
 }
 

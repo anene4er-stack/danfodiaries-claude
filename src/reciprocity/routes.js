@@ -1,5 +1,6 @@
 import express from 'express';
 import { checkLengths, sendSafeError } from '../security.js';
+import { REFLECTION_MAX_TOKENS, reflectionText } from '../reflection.js';
 import { getFramework, LAW } from './framework.js';
 import { assessReciprocity, ValidationError } from './assess.js';
 import { buildReciprocitySystemPrompt, buildReciprocityUserPrompt } from './prompt.js';
@@ -35,7 +36,7 @@ export function createReciprocityRouter({ anthropic, model }) {
     try {
       const response = await anthropic.messages.create({
         model,
-        max_tokens: 1200,
+        max_tokens: REFLECTION_MAX_TOKENS,
         system: buildReciprocitySystemPrompt(),
         messages: [
           {
@@ -45,10 +46,7 @@ export function createReciprocityRouter({ anthropic, model }) {
         ],
       });
 
-      const reflection = response.content
-        .map((part) => (part.type === 'text' ? part.text : ''))
-        .join('\n')
-        .trim();
+      const reflection = reflectionText(response);
 
       res.json({
         title: title || 'Untitled entry',

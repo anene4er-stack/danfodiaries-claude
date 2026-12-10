@@ -1,3 +1,4 @@
+import { LENGTH_GUIDE } from '../reflection.js';
 import { FREQUENCY, LAW, SEASONS, STRATEGIES } from './framework.js';
 
 export function buildRhythmSystemPrompt() {
@@ -30,5 +31,7 @@ Read this entry through the Law of Rhythm and respond in Markdown with these sec
 4. **Attachments** — anything in the entry that is rising or falling, and whether the writer would fall with it.
 5. **The Master Thought** — reframe the writer's main worry in the voice of someone aligned with this season.
 6. **One Seasonal Action** — a single action for this week that fits the season.
-7. **Reflective question** — one question to sit with.`;
+7. **Reflective question** — one question to sit with.
+
+${LENGTH_GUIDE}`;
 }
