@@ -23,16 +23,33 @@ function h(tag, attrs = {}, ...children) {
 
 const range = (min, max) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
+// A labelled field. Help text (a string or a list of lines) sits between the label and
+// the field, in plain words, so people know what a question means before answering it.
+let fieldSeq = 0;
+function field(label, control, help) {
+  const lines = [help].flat(Infinity).filter(Boolean);
+  if (!lines.length) return h('label', {}, label, control);
+  const id = `field-${++fieldSeq}`;
+  control.id = id;
+  control.setAttribute('aria-describedby', `${id}-help`);
+  return h('div', { class: 'field' },
+    h('label', { for: id }, label),
+    h('span', { class: 'help', id: `${id}-help` }, lines.map((l) => h('span', {}, l))),
+    control);
+}
+// "1 = low end" and "5 = high end" on their own lines, so a number on a scale has a meaning.
+const scaleLine = (min, max, scale) => (scale ? [`${min} = ${scale[0]}`, `${max} = ${scale[1]}`] : null);
+
 // Each control returns { el, get }.
-function rating(label, value, min = 1, max = 5) {
+function rating(label, value, { min = 1, max = 5, help, scale } = {}) {
   const sel = h('select', { value }, range(min, max).map((n) => h('option', { value: n }, n)));
-  return { el: h('label', {}, label, sel), get: () => Number(sel.value) };
+  return { el: field(label, sel, [help, scaleLine(min, max, scale)]), get: () => Number(sel.value) };
 }
-function choice(label, options, value) {
+function choice(label, options, value, help) {
   const sel = h('select', { value }, options.map(([v, t]) => h('option', { value: v }, t)));
-  return { el: h('label', {}, label, sel), get: () => (sel.value === '' ? undefined : sel.value) };
+  return { el: field(label, sel, help), get: () => (sel.value === '' ? undefined : sel.value) };
 }
-function yesNo(label, value) {
+function yesNo(label, value, help) {
   // value: true | false | undefined (skip)
   const sel = h(
     'select',
@@ -41,34 +58,43 @@ function yesNo(label, value) {
     h('option', { value: 'yes' }, 'Yes'),
     h('option', { value: 'no' }, 'No'),
   );
-  return { el: h('label', {}, label, sel), get: () => (sel.value === '' ? undefined : sel.value === 'yes') };
+  return { el: field(label, sel, help), get: () => (sel.value === '' ? undefined : sel.value === 'yes') };
 }
-function number(label, value, { min = 0, max, step = 1, optional = false } = {}) {
+function number(label, value, { min = 0, max, step = 1, optional = false, help } = {}) {
   const input = h('input', { type: 'number', min, max, step, value: value ?? '', placeholder: optional ? 'optional' : undefined });
-  return { el: h('label', {}, label, input), get: () => (input.value === '' ? undefined : Number(input.value)) };
+  return { el: field(label, input, help), get: () => (input.value === '' ? undefined : Number(input.value)) };
 }
-function text(label, value, placeholder) {
+function text(label, value, placeholder, help) {
   const input = h('input', { type: 'text', value: value ?? '', placeholder, maxlength: 100 });
-  return { el: h('label', {}, label, input), get: () => input.value };
+  return { el: field(label, input, help), get: () => input.value };
 }
-function checkboxes(label, items, checkedIds = []) {
-  const boxes = items.map(([id, name]) => ({ id, box: h('input', { type: 'checkbox', checked: checkedIds.includes(id) }), name }));
+// items: [id, name, description?]
+function checkboxes(label, items, checkedIds = [], intro) {
+  const boxes = items.map(([id, name, desc]) => ({ id, box: h('input', { type: 'checkbox', checked: checkedIds.includes(id) }), name, desc }));
   return {
-    el: h('fieldset', {}, h('legend', {}, label), h('div', { class: 'grid' }, boxes.map((b) => h('label', { class: 'inline' }, b.box, b.name)))),
+    el: h('fieldset', {}, h('legend', {}, label), intro ? h('p', { class: 'hint' }, intro) : '',
+      h('div', { class: 'grid' }, boxes.map((b) => h('label', { class: 'inline' }, b.box,
+        h('span', {}, b.name, b.desc ? h('span', { class: 'help' }, b.desc) : null))))),
     get: () => boxes.filter((b) => b.box.checked).map((b) => b.id),
   };
 }
+// A short explanation shown at the top of a group of questions: one paragraph per line.
+// A short term before a colon ("Resources: ...") is shown in bold, like a glossary.
+const hints = (...lines) => lines.flat().filter(Boolean).map((l) => {
+  const m = /^([^:.]{1,25}): (.*)$/.exec(l);
+  return h('p', { class: 'hint' }, m ? [h('strong', {}, `${m[1]}:`), ` ${m[2]}`] : l);
+});
 // An optional group: a checkbox that switches a set of controls on or off.
-function optionalGroup(legend, on, controls, extra = []) {
+function optionalGroup(legend, on, controls, { intro, extra = [] } = {}) {
   const toggle = h('input', { type: 'checkbox', checked: on });
-  const body = h('div', {}, h('div', { class: 'grid' }, controls.map((c) => c.el)), extra);
+  const body = h('div', {}, hints(intro), h('div', { class: 'grid' }, controls.map((c) => c.el)), extra);
   const sync = () => { body.hidden = !toggle.checked; };
   toggle.addEventListener('change', sync);
   sync();
   return { el: h('fieldset', {}, h('legend', {}, h('label', { class: 'inline' }, toggle, legend)), body), on: () => toggle.checked };
 }
 // A list of rows the user can add to and remove from.
-function repeater(legend, items, makeRow, blank, max = 20) {
+function repeater(legend, items, makeRow, blank, { max = 20, intro } = {}) {
   const rows = [];
   const list = h('div');
   const add = (item) => {
@@ -83,7 +109,7 @@ function repeater(legend, items, makeRow, blank, max = 20) {
   };
   items.forEach(add);
   const addBtn = h('button', { type: 'button', class: 'small', onclick: () => add(blank()) }, '+ Add');
-  return { el: h('fieldset', {}, h('legend', {}, legend), list, addBtn), get: () => rows.map((r) => r.get()) };
+  return { el: h('fieldset', {}, h('legend', {}, legend), hints(intro), list, addBtn), get: () => rows.map((r) => r.get()) };
 }
 // Drop keys whose value is undefined, and return undefined for an empty object.
 function compact(obj) {
@@ -100,24 +126,39 @@ const LAWS = [
       const defaults = {
         organization: { culture: [5, 4], standards: [5, 2], indoc: [3, 3], upkeep: [2, 4] },
       };
+      const guide = fw.law.howToRate ?? {};
       const levelsBox = h('div');
       let levelControls = [];
       const renderLevels = (systemId) => {
         const sys = fw.systems[systemId];
         levelControls = sys.levels.map((l) => {
           const [a, b] = defaults[systemId]?.[l.id] ?? [3, 3];
-          return { id: l.id, above: rating(`${l.above} (Above)`, a), below: rating(`${l.below} (Below)`, b) };
+          const above = rating(`${l.above} (Above: the principle)`, a, { help: l.aboveMeans, scale: l.aboveScale });
+          const below = rating(`${l.below} (Below: the practice)`, b, { help: l.belowMeans, scale: l.belowScale });
+          return {
+            id: l.id, above, below,
+            el: h('div', { class: 'level' },
+              h('p', { class: 'level-title' }, `${l.level}. ${l.above} → ${l.below}`),
+              l.insight ? h('p', { class: 'hint' }, l.insight) : '',
+              h('div', { class: 'grid' }, above.el, below.el)),
+          };
         });
         levelsBox.replaceChildren(
-          h('fieldset', {}, h('legend', {}, `${sys.name}: rate how clearly each principle is defined (Above) and how consistently it is practiced (Below)`),
-            h('div', { class: 'grid' }, levelControls.flatMap((c) => [c.above.el, c.below.el]))),
+          h('fieldset', {}, h('legend', {}, sys.name),
+            hints(sys.description, guide.above, guide.below, guide.scale),
+            levelControls.map((c) => c.el)),
         );
       };
-      const system = choice('System', Object.values(fw.systems).map((s) => [s.id, s.name]), 'organization');
+      const system = choice('Which system are you checking?', Object.values(fw.systems).map((s) => [s.id, s.name]), 'organization',
+        'Organizational: your business, team or group. Nature to Self: the same check, using patterns from nature as the principles.');
       system.el.querySelector('select').addEventListener('change', (e) => renderLevels(e.target.value));
       renderLevels('organization');
-      const checks = fw.healthChecklist.map((c, i) => ({ id: c.id, ctl: rating(`${c.name}: ${c.question}`, [3, 4, 2][i]) }));
-      const checklist = optionalGroup('Include the health checklist for the Below', true, checks.map((c) => c.ctl));
+      const checks = fw.healthChecklist.map((c, i) => ({
+        id: c.id,
+        ctl: rating(c.name, [3, 4, 2][i], { help: c.question, scale: [c.symptom, c.healthy] }),
+      }));
+      const checklist = optionalGroup('Include the health checklist for the Below', true, checks.map((c) => c.ctl),
+        { intro: 'Three quick checks on how healthy the day-to-day side (the Below) is.' });
       return {
         el: [system.el, levelsBox, checklist.el],
         collect: () => ({
@@ -137,18 +178,30 @@ const LAWS = [
     id: 'proportionality',
     build() {
       const c = {
-        depth: rating('Depth: quality of your seed', 5),
-        nexus: rating('Nexus: integrity of your intent', 4),
-        reach: rating('Reach', 2),
-        diversity: rating('Diversity', 3),
-        availability: rating('Availability', 2),
+        depth: rating('Depth: quality of your seed', 5, {
+          help: 'Your seed is what you offer: a skill, product, service or piece of work. How good is it?',
+          scale: ['rough and untested', 'excellent and proven'] }),
+        nexus: rating('Nexus: integrity of your intent', 4, {
+          help: 'How clear and true is the purpose behind it, and do you stick to it?',
+          scale: ['unclear, or only for a quick win', 'a clear purpose you keep to'] }),
+        reach: rating('Reach', 2, {
+          help: 'How many people, markets or problems see what you offer?',
+          scale: ['a handful of people', 'very many, in many places'] }),
+        diversity: rating('Diversity', 3, {
+          help: 'How many different kinds of seed are you planting at once (for example writing, consulting and a course)?',
+          scale: ['just one', 'a wide mix'] }),
+        availability: rating('Availability', 2, {
+          help: 'How long is your seed active? Work you must be present for stops when you stop; a book, video or online shop keeps working.',
+          scale: ['only while I am working', 'around the clock, without me'] }),
       };
-      const awake = yesNo('Is your seed active only while you are awake?', true);
-      const loss = choice('If your primary source disappeared tomorrow…', [['', '— skip —'], ['total-collapse', 'Total collapse'], ['major-setback', 'Major setback'], ['minor-setback', 'Minor setback']], 'total-collapse');
+      const awake = yesNo('Is your seed active only while you are awake?', true,
+        'Yes if it earns or helps only while you are there, such as hourly work or live sessions.');
+      const loss = choice('If your primary source disappeared tomorrow…', [['', '— skip —'], ['total-collapse', 'Total collapse'], ['major-setback', 'Major setback'], ['minor-setback', 'Minor setback']], 'total-collapse',
+        'Your main source of income, clients or results.');
       return {
         el: [
-          h('fieldset', {}, h('legend', {}, 'Rate each from 1 to 5'), h('div', { class: 'grid' }, Object.values(c).map((x) => x.el))),
-          h('fieldset', {}, h('legend', {}, 'Nexus Questions (optional)'), h('div', { class: 'grid' }, awake.el, loss.el)),
+          h('fieldset', {}, h('legend', {}, 'Rate each from 1 (low) to 5 (high)'), h('div', { class: 'grid' }, Object.values(c).map((x) => x.el))),
+          h('fieldset', {}, h('legend', {}, 'Nexus Questions (optional)'), hints('Two quick tests of how exposed you are if one thing stops.'), h('div', { class: 'grid' }, awake.el, loss.el)),
         ],
         collect: () => ({
           ...Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.get()])),
@@ -179,10 +232,19 @@ const LAWS = [
           return { controls: [name, effort, returns], get: () => ({ name: name.get(), effort: effort.get(), returns: returns.get() }) };
         },
         () => ({ name: '', effort: 'cultivate', returns: 'none' }),
+        { intro: [
+          'A field is anything you could grow: a talent, a relationship, a business or a project.',
+          'Effort: Cultivating means steady, regular work on it. Neglecting means little or no attention. Shortcut means hoping for results without doing the work.',
+          'Returns so far: what it has given back to you, in money, skill, joy or support.',
+        ] },
       );
-      const reinvest = choice('What you do with the harvest', [['', '— skip —'], ['consume', 'Consume it (Survival)'], ['seeds', 'Reinvest in better seeds (Growth)'], ['soil', 'Reinvest in better soil (Mastery)']], 'consume');
-      const container = yesNo('Would your systems break if the input grew 10x?', true);
-      const leverage = checkboxes('Force multipliers you use (leave all unchecked if none)', fw.forceMultipliers.leverage.map((l) => [l.id, l.name]));
+      const reinvest = choice('What you do with the harvest', [['', '— skip —'], ['consume', 'Consume it (Survival)'], ['seeds', 'Reinvest in better seeds (Growth)'], ['soil', 'Reinvest in better soil (Mastery)']], 'consume',
+        'The harvest is what your work brings in. Better seeds means improving your skills or offer. Better soil means building the tools, systems and surroundings that help everything grow.');
+      const container = yesNo('Would your systems break if the input grew 10x?', true,
+        'If your customers, requests or opportunities grew ten times overnight, would your time, tools and processes cope?');
+      const leverage = checkboxes('Force multipliers you use (leave all unchecked if none)',
+        fw.forceMultipliers.leverage.map((l) => [l.id, l.name, l.description]),
+        [], 'Things that let the same effort reach more fields.');
       return {
         el: [fields.el, h('div', { class: 'grid' }, reinvest.el, container.el), leverage.el],
         collect: () => ({ fields: fields.get(), reinvestment: reinvest.get(), containerBreaksAt10x: container.get(), leverage: leverage.get() }),
@@ -198,20 +260,31 @@ const LAWS = [
     id: 'compensation',
     build() {
       const c = {
-        seedQuality: rating('Seed quality (1–5)', 4),
-        seedsPerWeek: number('Seeds sown this cycle', 20, { max: 100000 }),
-        germinating: number('How many got a response', 1, { max: 100000 }),
-        targetHarvests: number('Target harvests', 5, { min: 1, max: 100000 }),
-        stewardship: rating('Stewardship (0–5)', 2, 0, 5),
-        cycleComplete: choice('Has the cycle had time to mature?', [['yes', 'Yes'], ['no', 'No, still in the Lag Phase']], 'yes'),
+        seedQuality: rating('Seed quality (1–5)', 4, {
+          help: 'How good is each attempt?',
+          scale: ['rushed or generic', 'carefully made for the person receiving it'] }),
+        seedsPerWeek: number('Seeds sown this cycle', 20, { max: 100000, help: 'How many attempts you made in this cycle.' }),
+        germinating: number('How many got a response', 1, { max: 100000, help: 'How many of those attempts got any reply or interest.' }),
+        targetHarvests: number('Target harvests', 5, { min: 1, max: 100000, help: 'How many results you want from one cycle, for example 5 new clients.' }),
+        stewardship: rating('Stewardship (0–5)', 2, { min: 0, max: 5,
+          help: 'How well you look after what you already have: follow-ups, records, money and relationships. 3 means you keep it as it is.',
+          scale: ['it is wasted or lost', 'it is protected and multiplied'] }),
+        cycleComplete: choice('Has the cycle had time to mature?', [['yes', 'Yes'], ['no', 'No, still in the Lag Phase']], 'yes',
+          'The Lag Phase is the waiting time between sowing and seeing results. If it is too soon to judge, choose No.'),
       };
-      const weeds = yesNo('Do you weed out fields that are not germinating?', true);
-      const reinvests = yesNo('Do you reinvest part of each win?', false);
-      const governance = choice('Governance', [['', '— skip —'], ['reacting', 'Reacting: putting out fires'], ['setting-terms', 'Setting the terms']], 'reacting');
-      const gratitude = yesNo('Do you receive with gratitude?', true);
+      const weeds = yesNo('Do you weed out fields that are not germinating?', true,
+        'Do you stop spending effort where nothing is growing, even after a fair try?');
+      const reinvests = yesNo('Do you reinvest part of each win?', false,
+        'For example, putting part of each sale back into training, tools or savings.');
+      const governance = choice('Governance', [['', '— skip —'], ['reacting', 'Reacting: putting out fires'], ['setting-terms', 'Setting the terms']], 'reacting',
+        'Who runs your days? Reacting: urgent problems decide for you. Setting the terms: you decide the priorities and the limits.');
+      const gratitude = yesNo('Do you receive with gratitude?', true,
+        'When something good comes, do you accept and acknowledge it, rather than brushing it off?');
       return {
         el: [
-          h('fieldset', {}, h('legend', {}, 'One cycle (for example, one week)'), h('div', { class: 'grid' }, Object.values(c).map((x) => x.el))),
+          h('fieldset', {}, h('legend', {}, 'One cycle (for example, one week)'),
+            hints('A seed is any attempt to get a result: a pitch, an application, a post, an offer or a call. A harvest is a result you want, such as a sale or a new client.'),
+            h('div', { class: 'grid' }, Object.values(c).map((x) => x.el))),
           h('fieldset', {}, h('legend', {}, 'Stewardship Audit and Flow (optional)'), h('div', { class: 'grid' }, weeds.el, reinvests.el, governance.el, gratitude.el)),
         ],
         collect: () => ({
@@ -262,10 +335,20 @@ const LAWS = [
           };
         },
         () => ({ name: '', environment: 3, appreciation: 3, resources: 3, received: 3 }),
+        { intro: [
+          'Add the people and groups in your life or work. Rate what you give them from 1 (very little) to 5 (a great deal):',
+          'Environment: the conditions they need to do their best work, such as safety, calm and clear expectations.',
+          'Appreciation: whether they know their effort is seen and valued.',
+          'Resources: the time, money, training or access you give them.',
+          'Received: how much comes back to you from them, from 1 (very little) to 5 (a great deal).',
+          'Fair measure?: would you accept being judged by the same standard you use on them?',
+          'Gratitude?: do you thank them for what you receive?',
+        ] },
       );
-      const peak = yesNo('Are you in a Peak season right now?', true);
+      const peak = yesNo('Are you in a Peak season right now?', true,
+        'A Peak is a time of high energy, attention and results, when it is easy to forget the people who helped you get there.');
       return {
-        el: [rels.el, h('p', { class: 'hint' }, '"Fair measure?" asks whether you would accept the measure you use on them.'), peak.el],
+        el: [rels.el, peak.el],
         collect: () => ({ relationships: rels.get(), inPeak: peak.get() }),
       };
     },
@@ -279,9 +362,13 @@ const LAWS = [
     id: 'rhythm',
     build(fw) {
       let mode = 'signals';
-      const season = choice('Season', fw.seasons.map((s) => [s.id, `${s.name} (${s.stage})`]), 'peak');
-      const momentum = rating('Momentum (1–5)', 4);
-      const trend = choice('Momentum is…', [['rising', 'Rising'], ['steady', 'Steady'], ['falling', 'Falling']], 'falling');
+      const season = choice('Season', fw.seasons.map((s) => [s.id, `${s.name} (${s.stage})`]), 'peak',
+        'Peak: high energy and results. Descending: energy fading as things finish. Valley: low energy, rest and quiet. Ascending: energy returning and new growth.');
+      const momentum = rating('Momentum (1–5)', 4, {
+        help: 'How much energy, progress and results you have right now, in work or life.',
+        scale: ['stalled', 'everything is moving'] });
+      const trend = choice('Momentum is…', [['rising', 'Rising'], ['steady', 'Steady'], ['falling', 'Falling']], 'falling',
+        'Compared with a month or two ago.');
       const seasonBox = h('div', { class: 'grid' }, season.el);
       const signalBox = h('div', { class: 'grid' }, momentum.el, trend.el);
       const modeBtns = [['signals', 'Diagnose my season'], ['season', 'I know my season']].map(([id, label]) =>
@@ -293,10 +380,14 @@ const LAWS = [
         signalBox.hidden = m !== 'signals';
       };
       setMode(mode);
-      const activity = choice('What you are doing right now', fw.activities.map((a) => [a.id, a.name]), 'pushing');
-      const values = rating('How much are you acting from your core values? (1–5)', 3);
-      const routine = yesNo('Kept your routine regardless of the season?', true);
-      const frequency = optionalGroup('Check my Frequency', true, [values, routine]);
+      const activity = choice('What you are doing right now', fw.activities.map((a) => [a.id, a.name]), 'pushing',
+        'Pick what most of your time and energy is going into. The app checks whether it suits your season.');
+      const values = rating('How much are you acting from your core values? (1–5)', 3, {
+        scale: ['mostly reacting to pressure', 'guided by what matters most to me'] });
+      const routine = yesNo('Kept your routine regardless of the season?', true,
+        'Your core daily habits, such as sleep, exercise, prayer or practice, kept in good times and bad.');
+      const frequency = optionalGroup('Check my Frequency', true, [values, routine],
+        { intro: 'Your frequency is the steady part of you that should not change with the seasons.' });
       const attachments = repeater(
         'Attachments: people, places, habits and projects you are tied to (optional)',
         [
@@ -310,8 +401,10 @@ const LAWS = [
           return { controls: [name, t, collapse], get: () => ({ name: name.get(), trend: t.get(), wouldCollapseWithIt: collapse.get() }) };
         },
         () => ({ name: '', trend: 'stable' }),
+        { intro: 'Trend: is this attachment growing (Rising), holding (Stable) or declining (Falling)? Would you fall with it?: if it went down, would your own work or life go down with it?' },
       );
-      const months = number('Months in this season', undefined, { max: 60, optional: true });
+      const months = number('Months in this season', undefined, { max: 60, optional: true,
+        help: 'Roughly how long you have been in your current season.' });
       return {
         el: [h('div', { class: 'mode' }, modeBtns), seasonBox, signalBox, activity.el, frequency.el, attachments.el, months.el],
         collect: () => ({
@@ -333,22 +426,30 @@ const LAWS = [
   {
     id: 'polarity',
     build(fw) {
-      const scale = choice('Scale', fw.scales.map((s) => [s.id, `${s.low} → ${s.high}`]), 'anxiety-excitement');
+      const scale = choice('Scale', fw.scales.map((s) => [s.id, `${s.low} → ${s.high}`]), 'anxiety-excitement',
+        'Each scale joins two opposites that are the same energy at different strengths, like anxiety and excitement. Pick the one that fits what you feel.');
       const position = choice('Where are you on it?', [
         ['1', '1: at the low pole'], ['2', '2: leaning low'], ['3', '3: midpoint'], ['4', '4: leaning high'], ['5', '5: at the high pole'],
-      ], '2');
-      const signal = number('Hours on signal (your priorities)', 3, { max: 24, step: 0.5 });
-      const noise = number('Hours on noise', 4, { max: 24, step: 0.5 });
-      const loops = number('Open loops', 5, { max: 500 });
-      const leaks = checkboxes('Leaks', fw.attention.leaks.map((l) => [l.id, l.name]), ['notifications']);
-      const attention = optionalGroup('Audit my attention', true, [signal, noise, loops], [leaks.el]);
-      const trait = text('A trait in someone else', 'confidence');
+      ], '2', 'Where you are today: 1 is fully at the first word, 5 is fully at the second.');
+      const signal = number('Hours on signal (your priorities)', 3, { max: 24, step: 0.5,
+        help: 'Time on a typical day spent on what truly moves your goals forward.' });
+      const noise = number('Hours on noise', 4, { max: 24, step: 0.5,
+        help: 'Time on distractions, busywork and scrolling. Signal and noise together cannot be more than 24.' });
+      const loops = number('Open loops', 5, { max: 500,
+        help: 'Anything you started but have not finished or scheduled. Each one quietly drains your attention.' });
+      const leaks = checkboxes('Leaks', fw.attention.leaks.map((l) => [l.id, l.name]), ['notifications'],
+        'Tick what drains your attention most.');
+      const attention = optionalGroup('Audit my attention', true, [signal, noise, loops], { extra: [leaks.el] });
+      const trait = text('A trait in someone else', 'confidence', undefined,
+        'A quality in another person that you react to strongly, such as confidence, laziness or arrogance.');
       const reaction = choice('Your reaction', [['irritation', 'It irritates me'], ['admiration', 'I admire it'], ['envy', 'I envy it']], 'admiration');
-      const pattern = choice('Do you react this way to many people?', [['no', 'No'], ['yes', 'Yes']], 'no');
-      const mirror = optionalGroup('Look in the Mirror', true, [trait, reaction, pattern]);
+      const pattern = choice('Do you react this way to many people?', [['no', 'No'], ['yes', 'Yes']], 'no',
+        'If the same reaction comes up with many different people, the common factor may be how you see things.');
+      const mirror = optionalGroup('Look in the Mirror', true, [trait, reaction, pattern],
+        { intro: 'What we notice strongly in others often says something about ourselves.' });
       const talk = h('textarea', { placeholder: 'How have you been talking to yourself? (optional)', maxlength: 2000 }, 'I have to give this talk and I am so nervous.');
       return {
-        el: [h('div', { class: 'grid' }, scale.el, position.el), attention.el, mirror.el, h('label', {}, 'Self-talk (the Agency Audit)', talk)],
+        el: [h('div', { class: 'grid' }, scale.el, position.el), attention.el, mirror.el, field('Self-talk (the Agency Audit)', talk, 'Write a few lines in the way you have been speaking to yourself. The app spots phrases like "I have to" and suggests a stronger way to say them.')],
         collect: () => ({
           scale: scale.get(),
           position: Number(position.get()),

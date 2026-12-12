@@ -13,6 +13,20 @@ test('framework exposes the four Above -> Below levels from the sketch', () => {
   assert.equal(SYSTEMS.nature.levels.length, 4);
 });
 
+test('every level explains its Above and Below in plain words, with 1 and 5 anchors', () => {
+  const fw = getFramework();
+  for (const key of ['above', 'below', 'scale']) assert.ok(fw.law.howToRate[key], `howToRate.${key}`);
+  for (const sys of Object.values(fw.systems)) {
+    assert.ok(sys.description, `${sys.id} description`);
+    for (const l of sys.levels) {
+      for (const side of ['above', 'below']) {
+        assert.ok(l[`${side}Means`]?.length > 20, `${l.id} ${side}Means`);
+        assert.equal(l[`${side}Scale`]?.length, 2, `${l.id} ${side}Scale`);
+      }
+    }
+  }
+});
+
 test('classifyLevel detects drift, unanchored, weak and aligned', () => {
   assert.equal(classifyLevel(5, 2).status, 'drift');
   assert.equal(classifyLevel(1, 4).status, 'unanchored');

@@ -27,6 +27,11 @@ export const LAW = {
         "system's primary validation loop: the only place where truth exists.",
     },
   },
+  howToRate: {
+    above: 'Above is the principle: what is said, written or designed. Rate how clearly it is defined.',
+    below: 'Below is the practice: what actually happens day to day. Rate how consistently it is lived.',
+    scale: '1 = not at all, 5 = fully. A big gap between the two shows where words and actions have drifted apart.',
+  },
   linkTypes: {
     traits: 'The defining qualities a principle carries down into its process.',
     likeness: 'How faithfully the process mirrors the principle (fidelity).',
@@ -38,6 +43,8 @@ export const SYSTEMS = {
   organization: {
     id: 'organization',
     name: 'Organizational System of Correspondence',
+    description:
+      'For a business, team or group. Checks whether what you say you stand for matches what really happens.',
     levels: [
       {
         level: 1,
@@ -47,6 +54,10 @@ export const SYSTEMS = {
         aboveSphere: 'Culture & Leadership Principles',
         belowSphere: 'Corporate Culture & Leadership Actions',
         insight: 'Higher principles form the basis of physical leadership.',
+        aboveMeans: 'Your values, beliefs and "the way we do things here". How clearly are they defined, written down and understood?',
+        aboveScale: ['nobody could say what they are', 'everyone can explain them'],
+        belowMeans: 'How leaders actually behave each day. Do their decisions, priorities and example match those values?',
+        belowScale: ['leaders often act against them', 'leaders live them every day'],
       },
       {
         level: 2,
@@ -56,6 +67,10 @@ export const SYSTEMS = {
         aboveSphere: 'Standards & Implementation',
         belowSphere: 'Operating Procedures & Implementation Tasks',
         insight: 'Physical implementation must reflect higher standard principles.',
+        aboveMeans: 'The agreed definition of good work: quality bars, rules and procedures. How clearly are they set and written down?',
+        aboveScale: ['there are no standards', 'clear, written and known by all'],
+        belowMeans: 'How the work is really done. Do people carry out their tasks to those standards day to day?',
+        belowScale: ['everyone does it their own way', 'done to standard every time'],
       },
       {
         level: 3,
@@ -65,6 +80,10 @@ export const SYSTEMS = {
         aboveSphere: 'Indoc & Training',
         belowSphere: 'Indoctrination Methods & Training Programs',
         insight: 'Training programs are the below manifestation of indoctrination principles.',
+        aboveMeans: 'Short for indoctrination: how new people are brought into your mission, story and "why" (often called onboarding or induction). How well is it planned?',
+        aboveScale: ['no onboarding at all', 'a planned welcome for everyone'],
+        belowMeans: 'The training people actually receive to learn the skills of their role. How well does it happen in practice?',
+        belowScale: ['people learn by guessing', 'regular, practical training for every role'],
       },
       {
         level: 4,
@@ -75,12 +94,18 @@ export const SYSTEMS = {
         belowSphere: 'Iterative Feedback & Process Upkeep',
         insight:
           'Continuous re-iteration is the upkeep of the system, reflecting principle upkeep.',
+        aboveMeans: 'The commitment to look after and refresh your values, standards and processes over time. How clearly is it set: who reviews what, and how often?',
+        aboveScale: ['set once and forgotten', 'reviewed on a clear schedule'],
+        belowMeans: 'Re-iterate means improve and repeat. Is feedback actually collected, and are processes changed because of it?',
+        belowScale: ['it never happens', 'it happens regularly and visibly'],
       },
     ],
   },
   nature: {
     id: 'nature',
     name: 'Nature to Self',
+    description:
+      'Uses patterns from nature (interdependence, seasons, growth and balance) as the Above, and checks whether your team or organization mirrors them.',
     levels: [
       {
         level: 1,
@@ -88,6 +113,10 @@ export const SYSTEMS = {
         above: 'Ecology & Interdependence',
         below: 'Interdepartmental Synergy',
         insight: 'No part of a living system thrives in isolation.',
+        aboveMeans: 'The principle from nature that every part depends on the others. How clearly do people understand that teams, or areas of life, rely on each other?',
+        aboveScale: ['each part sees itself as separate', 'everyone sees how the parts connect'],
+        belowMeans: 'Whether teams actually share information, help each other and work toward common goals.',
+        belowScale: ['silos that ignore or compete with each other', 'teams cooperate every day'],
       },
       {
         level: 2,
@@ -95,6 +124,10 @@ export const SYSTEMS = {
         above: 'Seasonality & Cycles',
         below: 'Iterative Project Cycles',
         insight: 'Work moves in seasons: plant, grow, harvest, rest.',
+        aboveMeans: 'The principle that work moves in seasons: plant, grow, harvest, rest. How clearly is this rhythm recognised and planned for?',
+        aboveScale: ['always "on", no cycles planned', 'clear cycles planned in advance'],
+        belowMeans: 'Whether projects actually run in cycles: plan, build, review, rest, then begin again.',
+        belowScale: ['work never pauses or gets reviewed', 'every project ends with a review and a rest'],
       },
       {
         level: 3,
@@ -102,6 +135,10 @@ export const SYSTEMS = {
         above: 'Growth & Adaptation',
         below: 'Employee Development & Adaptability',
         insight: 'What does not adapt to its environment does not grow.',
+        aboveMeans: 'The principle that living things grow by adapting to change. How clearly are learning and adapting valued?',
+        aboveScale: ['change is resisted', 'growth and change are core values'],
+        belowMeans: 'Whether people actually get development (coaching, new skills, stretch roles) and adapt when things change.',
+        belowScale: ['no development, slow to adapt', 'people grow and adapt quickly'],
       },
       {
         level: 4,
@@ -109,6 +146,10 @@ export const SYSTEMS = {
         above: 'Balance & Harmony',
         below: 'Balanced Scorecard & Organizational Health',
         insight: 'Health is balance across every part, not excellence in one.',
+        aboveMeans: 'The principle that health is balance across every part, not excellence in one. How clearly is balance valued: money, people, customers and growth together?',
+        aboveScale: ['only one thing matters, often money', 'balance is an explicit goal'],
+        belowMeans: 'Whether every part is actually measured and looked after. A balanced scorecard tracks money, customers, processes and people side by side.',
+        belowScale: ['one number is tracked', 'every part is measured and cared for'],
       },
     ],
   },
