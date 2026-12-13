@@ -501,6 +501,8 @@ let signInConfig = null;
 let current = null; // { accessToken, refreshToken, expiresAt, email }
 let notice = null; // a one-off message for the sign-in box
 let noticeIsError = false;
+let accountNote = null; // a one-off message shown under "Signed in as ..."
+
 
 function readSession() {
   try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch { return null; }
@@ -568,8 +570,11 @@ function renderAccount() {
   if (!box) return;
   if (!signInConfig) { box.replaceChildren(); return; }
   if (current) {
+    const extra = accountNote;
+    accountNote = null;
     box.replaceChildren(h('p', { class: 'hint' }, `Signed in as ${current.email || 'your account'} `,
-      h('button', { type: 'button', class: 'small', onclick: () => { writeSession(null); renderAccount(); } }, 'Sign out')));
+      h('button', { type: 'button', class: 'small', onclick: () => { writeSession(null); renderAccount(); } }, 'Sign out')),
+      extra ? h('p', { class: 'hint saved' }, extra) : '');
     refreshHistoryView();
     return;
   }
@@ -592,7 +597,7 @@ function renderAccount() {
       if (action === 'signup') {
         const data = await supabaseAuth(`signup?redirect_to=${encodeURIComponent(redirectTo())}`, { email: email.value, password: password.value });
         track('signup');
-        if (data.access_token) { writeSession(toSession(data, email.value)); renderAccount(); return; }
+        if (data.access_token) { writeSession(toSession(data, email.value)); renderAccount(); saveUnsaved(); return; }
         note.textContent = `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it, then sign in here. No email after 10 minutes? Use “Resend confirmation email”.`;
         resend.hidden = false;
       } else if (action === 'resend') {
@@ -603,6 +608,7 @@ function renderAccount() {
         writeSession(toSession(data, email.value));
         track('signin');
         renderAccount();
+        saveUnsaved();
       }
     } catch (err) {
       note.className = 'error';
@@ -681,6 +687,56 @@ function savedNote(result) {
   if (result && 'saved' in result) return h('p', { class: 'hint' }, 'This could not be saved to your History this time.');
   if (signInConfig && !current) return h('p', { class: 'hint' }, 'Sign in at the top of the page to save results to your History.');
   return null;
+}
+
+// Assessments run while signed out are kept in memory for this visit. When the person signs
+// in, they are run again with the sign-in so they are saved: an assessment gives the same
+// result for the same answers, so nothing changes except that it is now in History.
+const unsaved = [];
+const MAX_UNSAVED = 10;
+const UNSAVED_FAILED = 'This result could not be saved to your History. Run it again to try once more.';
+
+function assessmentNote(lawId, request, result) {
+  if (result && 'saved' in result) return savedNote(result);
+  if (!signInConfig) return null;
+  // The server did not save it: the person is signed out, or the server did not accept
+  // their sign-in (for example it expired). Either way, say so and offer to save it later.
+  const note = h('p', { class: 'hint unsaved' });
+  if (current) {
+    writeSession(null);
+    renderAccount();
+    note.textContent = 'Your sign-in had expired, so this result was not saved. Sign in again at the top of the page and it will be saved to your History.';
+  } else {
+    note.textContent = 'Not saved: you are not signed in. Sign in at the top of the page and this result will be saved to your History.';
+  }
+  unsaved.push({ lawId, request, note });
+  if (unsaved.length > MAX_UNSAVED) unsaved.shift();
+  return note;
+}
+
+async function saveUnsaved() {
+  const items = unsaved.splice(0);
+  let count = 0;
+  for (const item of items) {
+    try {
+      const result = await api(`/api/${item.lawId}/assess`, item.request);
+      if (result.saved) {
+        count += 1;
+        item.note.className = 'hint saved';
+        item.note.replaceChildren('Saved to your ', h('a', { href: '#history' }, 'History'), '.');
+      } else {
+        item.note.textContent = UNSAVED_FAILED;
+      }
+    } catch {
+      item.note.textContent = UNSAVED_FAILED;
+    }
+  }
+  if (count && current) {
+    accountNote = count === 1
+      ? 'Saved the assessment you ran before signing in to your History.'
+      : `Saved the ${count} assessments you ran before signing in to your History.`;
+    renderAccount();
+  }
 }
 
 // ---------- History ----------
@@ -817,7 +873,7 @@ function showAbout() {
         h('li', {}, h('strong', {}, 'Assessment. '), 'Answer a short form, mostly 1–5 ratings and a few choices. The page scores your answers with fixed rules and returns a diagnosis plus numbered recommendations, each with a reason and an action. This does not use Claude, so it gives the same answer every time.'),
         h('li', {}, h('strong', {}, 'Reflection. '), 'Paste a journal entry and Claude reads it through the lens of that law. This only works where an Anthropic API key is set up; otherwise you will see a message saying so.'),
       ),
-      h('p', {}, h('strong', {}, 'History. '), 'When you are signed in, every assessment and reflection is saved to your ', h('a', { href: '#history' }, 'History'), ', where you can read it again or delete it. Only you can see it.'),
+      h('p', {}, h('strong', {}, 'History. '), 'When you are signed in, every assessment and reflection is saved to your ', h('a', { href: '#history' }, 'History'), ', where you can read it again or delete it. Only you can see it. Assessments you run before signing in are not saved, unless you sign in during the same visit: they are saved then.'),
     ),
     h('section', { class: 'card' },
       h('h3', {}, 'The seven laws'),
@@ -857,7 +913,7 @@ async function showLaw(id) {
     runBtn.disabled = true;
     try {
       const result = await api(`/api/${law.id}/assess`, request);
-      assessOut.replaceChildren(renderAssessment(law, result, request), savedNote(result) || '');
+      assessOut.replaceChildren(renderAssessment(law, result, request), assessmentNote(law.id, request, result) || '');
       track('assessment_run', { law: law.id });
     } catch (err) {
       assessOut.replaceChildren(h('p', { class: 'error' }, err.message));
