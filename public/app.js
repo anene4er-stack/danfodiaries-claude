@@ -368,7 +368,7 @@ const LAWS = [
         help: 'How much energy, progress and results you have right now, in work or life.',
         scale: ['stalled', 'everything is moving'] });
       const trend = choice('Momentum is…', [['rising', 'Rising'], ['steady', 'Steady'], ['falling', 'Falling']], 'falling',
-        'Compared with a month or two ago.');
+        'Compared with a month or two ago. Momentum 3 holding steady fits more than one season; if that is you, choose “I know my season” above.');
       const seasonBox = h('div', { class: 'grid' }, season.el);
       const signalBox = h('div', { class: 'grid' }, momentum.el, trend.el);
       const modeBtns = [['signals', 'Diagnose my season'], ['season', 'I know my season']].map(([id, label]) =>
@@ -407,6 +407,20 @@ const LAWS = [
         help: 'Roughly how long you have been in your current season.' });
       return {
         el: [h('div', { class: 'mode' }, modeBtns), seasonBox, signalBox, activity.el, frequency.el, attachments.el, months.el],
+        // Medium, steady momentum fits more than one season: offer to name the season instead.
+        explainError: (message) => {
+          if (mode !== 'signals' || !/more than one season/.test(message)) return null;
+          const box = h('div', { class: 'notice' },
+            h('p', {}, h('strong', {}, 'The app cannot tell your season from these answers. '),
+              'Middle momentum (3) that is neither rising nor falling could be a pause on the way up (Ascending) or on the way down (Descending). ',
+              'Pick the season that feels closest, or change Momentum or its trend if one of them is not quite right.'),
+            h('button', { type: 'button', class: 'small', onclick: () => {
+              setMode('season');
+              season.el.querySelector('select').focus();
+              box.remove();
+            } }, 'Choose my season'));
+          return box;
+        },
         collect: () => ({
           season: mode === 'season' ? season.get() : undefined,
           signals: mode === 'signals' ? { momentum: momentum.get(), trend: trend.get() } : undefined,
@@ -916,7 +930,7 @@ async function showLaw(id) {
       assessOut.replaceChildren(renderAssessment(law, result, request), assessmentNote(law.id, request, result) || '');
       track('assessment_run', { law: law.id });
     } catch (err) {
-      assessOut.replaceChildren(h('p', { class: 'error' }, err.message));
+      assessOut.replaceChildren(form.explainError?.(err.message) || h('p', { class: 'error' }, err.message));
     } finally {
       runBtn.disabled = false;
     }

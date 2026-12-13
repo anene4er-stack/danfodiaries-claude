@@ -85,7 +85,7 @@ test('an aligned Peak gets its focus, a Forced Valley after a long sprint, and t
 test('validation', () => {
   assert.throws(() => assessRhythm({ activity: 'executing' }), /season or signals/);
   assert.throws(() => assessRhythm({ season: 'winter', activity: 'executing' }), /season must be/);
-  assert.throws(() => assessRhythm({ signals: { momentum: 3, trend: 'steady' }, activity: 'executing' }), /Name the phase/);
+  assert.throws(() => assessRhythm({ signals: { momentum: 3, trend: 'steady' }, activity: 'executing' }), /fits more than one season.*Name your season instead/);
   assert.throws(() => assessRhythm({ signals: { momentum: 3, trend: 'up' }, activity: 'executing' }), /trend/);
   assert.throws(() => assessRhythm({ season: 'peak', activity: 'napping' }), /activity/);
   assert.throws(() => assessRhythm({ season: 'peak', activity: 'executing', frequency: { actingFromValues: 9 } }), /actingFromValues/);

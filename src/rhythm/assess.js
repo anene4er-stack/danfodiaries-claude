@@ -117,7 +117,10 @@ export function assessRhythm(input = {}) {
     if (!TRENDS.includes(input.signals.trend)) throw new ValidationError(`signals.trend must be one of: ${TRENDS.join(', ')}.`);
     seasonId = diagnoseSeason({ momentum, trend: input.signals.trend });
     if (!seasonId) {
-      throw new ValidationError('These signals sit between seasons (medium momentum, holding steady). Name the phase: send season instead.');
+      throw new ValidationError(
+        'Momentum of 3 that is holding steady fits more than one season, so your season cannot be worked out from ' +
+        'these two answers. Name your season instead, or change Momentum or its trend if one of them is not quite right.',
+      );
     }
     source = 'diagnosed';
   } else {
