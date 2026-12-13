@@ -97,17 +97,23 @@ export function createHistory({ store = createHistoryStore(), env = process.env 
 
   // Saves a successful assessment or reflection for a signed-in person, then answers with
   // the same result plus `saved` ({ id, created_at }, or null if it could not be saved).
+  //
+  // The page sends an X-History-Session header (a random id per visit to a law tab), so an
+  // assessment and a reflection from the same visit are kept together as one session in
+  // History. It is stored in the row's input as `session`.
   function record(kind) {
     return (req, res, next) => {
       const law = req.params.law; // read now: the law's own router replaces req.params
       if (!ready(req) || !LAW_IDS.has(law)) return next();
+      const header = req.headers?.['x-history-session'];
+      const session = typeof header === 'string' && UUID.test(header) ? header.toLowerCase() : undefined;
       const send = res.json.bind(res);
       res.json = (body) => {
         if (res.statusCode >= 400 || !body || typeof body !== 'object' || Array.isArray(body)) return send(body);
         const input = req.body && typeof req.body === 'object' ? req.body : {};
         const row = kind === 'reflection'
-          ? { law, kind, title: body.title, input: { title: input.title, content: input.content, focus: input.focus }, result: body }
-          : { law, kind, title: null, input, result: body };
+          ? { law, kind, title: body.title, input: { title: input.title, content: input.content, focus: input.focus, session }, result: body }
+          : { law, kind, title: null, input: session ? { ...input, session } : input, result: body };
         store.save(req.accessToken, row)
           .then((saved) => send({ ...body, saved: saved || null }))
           .catch((error) => { quietLog('save', error); send({ ...body, saved: null }); });
