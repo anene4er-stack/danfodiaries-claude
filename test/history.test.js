@@ -24,8 +24,8 @@ function token(sub = '11111111-1111-4111-8111-111111111111', secret = 'test-secr
 }
 
 let ipCounter = 0;
-function call(method, path, { body, auth } = {}) {
-  const headers = { 'x-nf-client-connection-ip': `10.0.0.${++ipCounter % 250}` };
+function call(method, path, { body, auth, extra = {} } = {}) {
+  const headers = { 'x-nf-client-connection-ip': `10.0.0.${++ipCounter % 250}`, ...extra };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (auth) headers.authorization = `Bearer ${auth}`;
   return handler(new Request(`https://example.netlify.app${path}`, {
@@ -135,6 +135,25 @@ test('a reflection under the limit is written and saved with the entry', async (
   assert.equal(save.body.title, 'Tuesday');
   assert.equal(save.body.input.content, 'A long day.');
   assert.equal(save.body.result.reflection, '## Season\nYou are descending.');
+});
+
+test('an assessment and a reflection from the same visit are saved with the same session', async () => {
+  anthropic.messages.create = async () => ({ content: [{ type: 'text', text: 'A reflection.' }] });
+  routes['POST rpc/claim_reflection'] = () => [200, true];
+  routes['POST history_entries'] = () => [201, [savedRow]];
+  const session = '33333333-3333-4333-8333-333333333333';
+  const extra = { 'x-history-session': session.toUpperCase() };
+  await call('POST', '/api/rhythm/assess', { body: { season: 'peak', activity: 'executing' }, auth: token(), extra });
+  await call('POST', '/api/rhythm/reflect', { body: { content: 'A long day.' }, auth: token(), extra });
+  const saves = calls.filter((c) => c.path === 'history_entries');
+  assert.deepEqual(saves.map((c) => [c.body.kind, c.body.input.session]), [['assessment', session], ['reflection', session]]);
+  assert.equal(saves[0].body.input.season, 'peak', 'the assessment answers are kept as sent');
+});
+
+test('a session header that is not an id is ignored', async () => {
+  routes['POST history_entries'] = () => [201, [savedRow]];
+  await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 }, auth: token(), extra: { 'x-history-session': 'not-an-id' } });
+  assert.deepEqual(calls[0].body.input, { scale: 'anxiety-excitement', position: 2 });
 });
 
 test('a failed Claude call is not saved', async () => {

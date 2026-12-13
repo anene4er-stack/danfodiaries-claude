@@ -666,9 +666,9 @@ async function loadAccount() {
   renderAccount();
 }
 
-async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+async function api(path, body, method = body === undefined ? 'GET' : 'POST', extraHeaders = {}) {
   const token = await freshToken();
-  const headers = {};
+  const headers = { ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(path, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
@@ -710,7 +710,7 @@ const unsaved = [];
 const MAX_UNSAVED = 10;
 const UNSAVED_FAILED = 'This result could not be saved to your History. Run it again to try once more.';
 
-function assessmentNote(lawId, request, result) {
+function assessmentNote(lawId, request, result, session = {}) {
   if (result && 'saved' in result) return savedNote(result);
   if (!signInConfig) return null;
   // The server did not save it: the person is signed out, or the server did not accept
@@ -723,7 +723,7 @@ function assessmentNote(lawId, request, result) {
   } else {
     note.textContent = 'Not saved: you are not signed in. Sign in at the top of the page and this result will be saved to your History.';
   }
-  unsaved.push({ lawId, request, note });
+  unsaved.push({ lawId, request, note, session });
   if (unsaved.length > MAX_UNSAVED) unsaved.shift();
   return note;
 }
@@ -733,7 +733,7 @@ async function saveUnsaved() {
   let count = 0;
   for (const item of items) {
     try {
-      const result = await api(`/api/${item.lawId}/assess`, item.request);
+      const result = await api(`/api/${item.lawId}/assess`, item.request, undefined, item.session);
       if (result.saved) {
         count += 1;
         item.note.className = 'hint saved';
@@ -766,6 +766,50 @@ const when = (iso) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+// A random id for one visit to a law tab, sent with its assessment and reflection.
+function sessionHeaders() {
+  try { return { 'X-History-Session': crypto.randomUUID() }; } catch { return {}; }
+}
+
+// The saved answers, without the session id the server added.
+function withoutSession(input) {
+  const { session, ...rest } = input || {};
+  return rest;
+}
+
+// Joins History items into sessions: everything saved from one visit to a law tab. Items
+// saved before sessions existed have no id; for those, a reflection is joined with the
+// assessment on the same law saved closest to it, within 30 minutes.
+const PAIR_WINDOW_MS = 30 * 60 * 1000;
+const timeOf = (item) => new Date(item.created_at).getTime() || 0;
+function groupHistory(items) {
+  const units = [];
+  const bySession = new Map();
+  for (const item of items) {
+    const id = item.input?.session;
+    if (id && bySession.has(id)) { bySession.get(id).push(item); continue; }
+    const unit = [item];
+    if (id) bySession.set(id, unit);
+    units.push(unit);
+  }
+  const loose = (kind) => units.filter((u) => u.length === 1 && !u[0].input?.session && u[0].kind === kind);
+  const assessments = loose('assessment');
+  for (const [reflection] of loose('reflection')) {
+    let best = null;
+    for (const unit of assessments) {
+      const gap = Math.abs(timeOf(unit[0]) - timeOf(reflection));
+      if (unit[0].law === reflection.law && unit.length === 1 && gap <= PAIR_WINDOW_MS && (!best || gap < best.gap)) best = { unit, gap };
+    }
+    if (best) {
+      best.unit.push(reflection);
+      units.splice(units.findIndex((u) => u.length === 1 && u[0] === reflection), 1);
+    }
+  }
+  // Oldest first inside a session; newest session first.
+  for (const unit of units) unit.sort((a, b) => timeOf(a) - timeOf(b));
+  return units.sort((a, b) => timeOf(b[b.length - 1]) - timeOf(a[a.length - 1]));
+}
+
 function historySummary(item) {
   if (item.kind === 'reflection') {
     const title = item.title && item.title !== 'Untitled entry' ? item.title : '';
@@ -776,32 +820,58 @@ function historySummary(item) {
   try { return law ? law.headline(item.result)[0] : 'Assessment'; } catch { return 'Assessment'; }
 }
 
-function renderHistoryItem(item, onDelete) {
+function historyBody(item) {
   const law = LAWS.find((l) => l.id === item.law);
-  const body = item.kind === 'reflection'
-    ? h('div', { class: 'reflection' },
+  if (item.kind === 'reflection') {
+    return h('div', { class: 'reflection' },
       item.input?.content ? h('details', {}, h('summary', {}, 'Your entry'), h('p', { class: 'entry' }, item.input.content)) : null,
-      markdown(String(item.result?.reflection || '')))
-    : (law && item.result?.recommendations ? renderAssessment(law, item.result, item.input) : h('pre', {}, JSON.stringify(item.result, null, 2)));
-  const del = h('button', { type: 'button', class: 'small' }, 'Delete');
+      markdown(String(item.result?.reflection || '')));
+  }
+  return law && item.result?.recommendations
+    ? renderAssessment(law, item.result, withoutSession(item.input))
+    : h('pre', {}, JSON.stringify(item.result, null, 2));
+}
+
+const KIND_NAMES = { assessment: 'Assessment', reflection: 'Reflection' };
+
+// One History card: a single item, or a session with its assessment and reflection together.
+function renderHistoryUnit(unit, onDelete) {
+  const first = unit[0];
+  const kinds = [...new Set(unit.map((i) => i.kind))].sort();
+  const count = (kind) => unit.filter((i) => i.kind === kind).length;
+  const del = h('button', { type: 'button', class: 'small' }, unit.length > 1 ? 'Delete this session' : 'Delete');
   del.addEventListener('click', async () => {
-    if (!window.confirm('Delete this from your History? This cannot be undone.')) return;
+    const what = unit.length > 1 ? `this session (${unit.length} items)` : 'this';
+    if (!window.confirm(`Delete ${what} from your History? This cannot be undone.`)) return;
     del.disabled = true;
-    try { await api(`/api/history/${item.id}`, undefined, 'DELETE'); onDelete(); } catch (err) { del.disabled = false; window.alert(err.message); }
+    try {
+      for (const item of unit) await api(`/api/history/${item.id}`, undefined, 'DELETE');
+      onDelete();
+    } catch (err) { del.disabled = false; window.alert(err.message); onDelete(); }
   });
-  return h('details', { class: 'card history-item' },
+  const lines = kinds.map((kind) => {
+    const latest = unit.filter((i) => i.kind === kind).pop();
+    return h('span', { class: 'summary-line' }, unit.length > 1 ? h('em', {}, `${KIND_NAMES[kind]}: `) : '', historySummary(latest));
+  });
+  const parts = unit.map((item) => {
+    const n = count(item.kind) > 1 ? ` (${when(item.created_at)})` : '';
+    return unit.length > 1
+      ? h('section', { class: 'session-part' }, h('h4', {}, `${KIND_NAMES[item.kind] || item.kind}${n}`), historyBody(item))
+      : historyBody(item);
+  });
+  return h('details', { class: `card history-item${unit.length > 1 ? ' session' : ''}` },
     h('summary', {},
-      h('span', { class: 'badge' }, item.kind === 'reflection' ? 'Reflection' : 'Assessment'),
-      ' ', h('strong', {}, LAW_NAMES[item.law] || item.law), ' · ', h('span', { class: 'when' }, when(item.created_at)),
-      h('br'), h('span', { class: 'summary-line' }, historySummary(item))),
-    body,
+      kinds.map((kind) => [h('span', { class: 'badge' }, KIND_NAMES[kind] || kind), ' ']),
+      h('strong', {}, LAW_NAMES[first.law] || first.law), ' · ', h('span', { class: 'when' }, when(first.created_at)),
+      lines.map((l) => [h('br'), l])),
+    parts,
     h('p', {}, del));
 }
 
 async function showHistory() {
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'history')));
   const main = document.getElementById('law');
-  const heading = [h('h2', {}, 'History'), h('p', {}, 'Your saved assessments and reflections, newest first. Only you can see them.')];
+  const heading = [h('h2', {}, 'History'), h('p', {}, 'Your saved assessments and reflections, newest first. An assessment and a reflection done in the same visit to a law are kept together as one session. Only you can see them.')];
   if (!signInConfig) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'History needs sign-in, which is not set up on this site.')); return; }
   if (!current) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'Sign in at the top of the page to see your History. Assessments and reflections you run while signed in are saved here.')); return; }
 
@@ -827,7 +897,7 @@ async function showHistory() {
       h('label', { class: 'inline' }, 'Show ', filter),
       dailyLimit ? h('span', { class: 'hint' }, `Reflections today: ${usedToday} of ${dailyLimit}`) : null),
     items.length
-      ? h('div', { class: 'history-list' }, items.map((item) => renderHistoryItem(item, showHistory)))
+      ? h('div', { class: 'history-list' }, groupHistory(items).map((unit) => renderHistoryUnit(unit, showHistory)))
       : h('p', { class: 'hint' }, historyFilter
         ? `Nothing saved for ${LAW_NAMES[historyFilter]} yet.`
         : 'Nothing saved yet. Run an assessment or write a reflection on any law tab and it will appear here.'),
@@ -917,6 +987,9 @@ async function showLaw(id) {
     return;
   }
 
+  // One session per visit to this tab: the assessment and the reflection done here are
+  // saved with the same id, so History keeps them together.
+  const session = sessionHeaders();
   const form = law.build(fw);
   const assessOut = h('div');
   const runBtn = h('button', { type: 'submit', class: 'primary' }, 'Run assessment');
@@ -926,8 +999,8 @@ async function showLaw(id) {
     const request = form.collect();
     runBtn.disabled = true;
     try {
-      const result = await api(`/api/${law.id}/assess`, request);
-      assessOut.replaceChildren(renderAssessment(law, result, request), assessmentNote(law.id, request, result) || '');
+      const result = await api(`/api/${law.id}/assess`, request, undefined, session);
+      assessOut.replaceChildren(renderAssessment(law, result, request), assessmentNote(law.id, request, result, session) || '');
       track('assessment_run', { law: law.id });
     } catch (err) {
       assessOut.replaceChildren(form.explainError?.(err.message) || h('p', { class: 'error' }, err.message));
@@ -947,7 +1020,7 @@ async function showLaw(id) {
     reflectBtn.disabled = true;
     reflectOut.replaceChildren(h('p', { class: 'hint' }, 'Claude is reading your entry…'));
     try {
-      const r = await api(`/api/${law.id}/reflect`, { title: title.value || undefined, content: entry.value });
+      const r = await api(`/api/${law.id}/reflect`, { title: title.value || undefined, content: entry.value }, undefined, session);
       reflectOut.replaceChildren(h('div', { class: 'result card reflection' }, h('h3', {}, r.title), markdown(r.reflection)), savedNote(r) || '');
       track('reflection_written', { law: law.id });
     } catch (err) {
