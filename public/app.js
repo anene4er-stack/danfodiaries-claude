@@ -579,6 +579,40 @@ async function freshToken() {
   }
 }
 
+function renderBilling(box) {
+  const panel = h('section', { class: 'billing-panel card' },
+    h('h3', {}, '7 Laws Pro'),
+    h('p', { class: 'hint', 'data-billing-status': '' }, 'Checking your subscription…'));
+  const statusLine = panel.querySelector('[data-billing-status]');
+  const action = async (path, body) => {
+    const buttons = panel.querySelectorAll('button');
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      const result = await api(path, body);
+      if (result.url) location.assign(result.url);
+      else statusLine.textContent = 'Your request was completed.';
+    } catch (error) {
+      statusLine.textContent = error.message;
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  };
+  const monthly = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'monthly' }) }, 'Subscribe — $12/month');
+  const annual = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'annual' }) }, 'Subscribe — $99/year');
+  const portal = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/portal', {}) }, 'Manage billing');
+  panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
+  box.append(panel);
+  api('/api/billing/status').then((result) => {
+    const sub = result.subscription;
+    statusLine.textContent = result.plan === 'pro'
+      ? `Pro membership active. Status: ${sub.status}.${sub.current_period_end ? ` Current period ends ${new Date(sub.current_period_end).toLocaleDateString()}.` : ''}${sub.cancel_at_period_end ? ' Cancellation is scheduled at period end.' : ''}`
+      : 'Free plan. Upgrade to Pro to unlock premium features.';
+    monthly.hidden = result.plan === 'pro';
+    annual.hidden = result.plan === 'pro';
+    portal.hidden = !sub;
+  }).catch((error) => { statusLine.textContent = error.message; });
+}
+
 function renderAccount() {
   const box = document.getElementById('account');
   if (!box) return;
