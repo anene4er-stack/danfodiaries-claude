@@ -597,7 +597,7 @@ function renderBilling(box) {
       buttons.forEach((button) => { button.disabled = false; });
     }
   };
-  const monthly = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'monthly' }) }, 'Subscribe — $12/month');
+  const monthly = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'monthly' }) }, 'Subscribe — $8/month');
   const annual = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'annual' }) }, 'Subscribe — $99/year');
   const portal = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/portal', {}) }, 'Manage billing');
   panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
