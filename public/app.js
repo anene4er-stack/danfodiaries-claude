@@ -623,6 +623,7 @@ function renderAccount() {
     box.replaceChildren(h('p', { class: 'hint' }, `Signed in as ${current.email || 'your account'} `,
       h('button', { type: 'button', class: 'small', onclick: () => { writeSession(null); renderAccount(); } }, 'Sign out')),
       extra ? h('p', { class: 'hint saved' }, extra) : '');
+    renderBilling(box);
     refreshHistoryView();
     return;
   }
