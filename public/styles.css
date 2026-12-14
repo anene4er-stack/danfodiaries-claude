@@ -122,3 +122,6 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; 
 .history-item.session .session-part { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; }
 .session-part > h4 { margin: 0 0 6px; }
 .history-item.session .summary-line em { font-style: normal; font-weight: 600; }
+
+.billing-panel { margin-top: 12px; }
+.billing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
