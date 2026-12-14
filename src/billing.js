@@ -131,7 +131,7 @@ export function createBillingRouter({ requireSignedIn }) {
     }
   });
 
-  router.post('/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
+  router.post('/webhook', async (req, res) => {
     if (!process.env.STRIPE_WEBHOOK_SECRET || !verifyStripeSignature(req.body, req.headers['stripe-signature'], process.env.STRIPE_WEBHOOK_SECRET)) {
       return res.status(400).send('Invalid webhook signature.');
     }
