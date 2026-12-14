@@ -438,7 +438,7 @@ webhook-synchronized subscription status. It requires a signed-in Supabase user.
 2. Set the server-only environment variables shown in `.env.example`: `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_ANNUAL`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `APP_URL`.
-3. In Stripe, create recurring prices for $12/month and $99/year and copy their Price IDs.
+3. In Stripe, create recurring prices for $8/month and $99/year and copy their Price IDs.
 4. Add a webhook endpoint at `https://YOUR_APP_DOMAIN/api/billing/webhook`. Subscribe to
    `checkout.session.completed`, `customer.subscription.updated`, and
    `customer.subscription.deleted`. Copy its signing secret to `STRIPE_WEBHOOK_SECRET`.
