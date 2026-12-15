@@ -444,6 +444,23 @@ webhook-synchronized subscription status. It requires a signed-in Supabase user.
    `customer.subscription.deleted`. Copy its signing secret to `STRIPE_WEBHOOK_SECRET`.
 5. Add the same variables to the Netlify site's environment settings and redeploy.
 
+### Payment Links (no Stripe secret key needed to start checkout)
+
+Instead of step 2's `STRIPE_SECRET_KEY` and price IDs, you can use Stripe-hosted Payment Links:
+
+1. In Stripe (live mode) open Payment Links, create one link for the $8/month price and one for
+   the $99/year price, and set each link's after-payment redirect to
+   `https://YOUR_APP_DOMAIN/?billing=success`.
+2. Set `STRIPE_PAYMENT_LINK_MONTHLY` and `STRIPE_PAYMENT_LINK_ANNUAL` (the `https://buy.stripe.com/...`
+   URLs). Optionally set `STRIPE_PORTAL_LINK` to the customer portal login link
+   (`https://billing.stripe.com/p/login/...`) so "Manage billing" works without a key too.
+3. Keep `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, and the same webhook
+   endpoint and events as above.
+
+When a link is set for a plan it takes priority over the Checkout Session flow. Subscribe sends the
+signed-in user to the link with their id as `client_reference_id`; the signed webhook records the
+subscription, and later `customer.subscription.*` events find the user by subscription id.
+
 API routes: `GET /api/billing/status`, `POST /api/billing/checkout` with
 `{ "plan": "monthly" | "annual" }`, and `POST /api/billing/portal`.
 The browser receives only Stripe-hosted redirect URLs. Secret keys and the Supabase service
