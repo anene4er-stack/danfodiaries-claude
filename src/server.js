@@ -16,6 +16,7 @@ import {
 import { createAuth } from './auth.js';
 import { createAnalytics } from './analytics.js';
 import { createHistory } from './history.js';
+import { createBillingRouter } from './billing.js';
 
 dotenv.config();
 
@@ -55,6 +56,8 @@ const requireKey = (_req, res, next) => {
 
 app.disable('x-powered-by');
 app.use(securityHeaders);
+// Stripe requires the exact raw request bytes to verify webhook signatures.
+app.use('/api/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: MAX_BODY }));
 app.use(express.static(publicDir));
 
@@ -68,6 +71,10 @@ app.get('/api', (_req, res) => {
       '/api/events',
       '/api/history',
       '/api/history/:id',
+      '/api/billing/status',
+      '/api/billing/checkout',
+      '/api/billing/portal',
+      '/api/billing/webhook',
       '/api/journal/reflect',
       '/api/chat',
       '/api/correspondence',
@@ -103,6 +110,7 @@ app.get('/api/config', (_req, res) => {
 app.post('/api/events', eventLimiter, analytics.handler);
 
 app.use('/api/history', eventLimiter, auth.requireSignedIn, history.router);
+app.use('/api/billing', createBillingRouter({ requireSignedIn: auth.requireSignedIn }));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'danfodiaries-claude' });

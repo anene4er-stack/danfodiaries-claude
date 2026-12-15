@@ -427,3 +427,28 @@ curl -X POST http://localhost:3000/api/polarity/reflect \
 
 Tests
 npm test
+
+
+## Stripe subscriptions (feature branch)
+
+The billing API supports monthly and annual Stripe Checkout, a Stripe customer portal, and
+webhook-synchronized subscription status. It requires a signed-in Supabase user.
+
+1. Run `supabase/billing.sql` in the Supabase SQL Editor.
+2. Set the server-only environment variables shown in `.env.example`: `STRIPE_SECRET_KEY`,
+   `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_ANNUAL`,
+   `SUPABASE_SERVICE_ROLE_KEY`, and `APP_URL`.
+3. In Stripe, create recurring prices for $8/month and $99/year and copy their Price IDs.
+4. Add a webhook endpoint at `https://YOUR_APP_DOMAIN/api/billing/webhook`. Subscribe to
+   `checkout.session.completed`, `customer.subscription.updated`, and
+   `customer.subscription.deleted`. Copy its signing secret to `STRIPE_WEBHOOK_SECRET`.
+5. Add the same variables to the Netlify site's environment settings and redeploy.
+
+API routes: `GET /api/billing/status`, `POST /api/billing/checkout` with
+`{ "plan": "monthly" | "annual" }`, and `POST /api/billing/portal`.
+The browser receives only Stripe-hosted redirect URLs. Secret keys and the Supabase service
+role key are used only by the server. Subscription status is updated by verified webhooks;
+do not grant paid access based only on the Checkout success redirect.
+
+This branch adds the billing foundation and account controls. Premium feature enforcement and
+live payment testing still need to be completed before launch.
