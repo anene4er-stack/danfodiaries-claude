@@ -5,10 +5,50 @@ const PLAN_PRICES = {
   monthly: () => process.env.STRIPE_PRICE_MONTHLY,
   annual: () => process.env.STRIPE_PRICE_ANNUAL,
 };
+// Optional Stripe-hosted Payment Links. When one is set for a plan, Subscribe sends the signed-in
+// user there instead of creating a Checkout Session, so no Stripe secret key is needed to start
+// checkout. STRIPE_PORTAL_LINK is the optional no-code customer portal login link.
+const PAYMENT_LINKS = {
+  monthly: () => process.env.STRIPE_PAYMENT_LINK_MONTHLY,
+  annual: () => process.env.STRIPE_PAYMENT_LINK_ANNUAL,
+};
+const PORTAL_LINK = () => process.env.STRIPE_PORTAL_LINK;
 const APP_URL = () => (process.env.APP_URL || '').replace(/\/+$/, '');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function dbConfigured() {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
 function stripeConfigured() {
-  return Boolean(process.env.STRIPE_SECRET_KEY && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(process.env.STRIPE_SECRET_KEY && dbConfigured());
+}
+// Only https links on a Stripe host are used, so a mistyped variable cannot send people elsewhere.
+function stripeLink(base, host, params) {
+  let url;
+  try { url = new URL(String(base || '')); } catch { return null; }
+  if (url.protocol !== 'https:' || url.hostname !== host) return null;
+  for (const [key, value] of Object.entries(params)) if (value) url.searchParams.set(key, value);
+  return url.toString();
+}
+export function paymentLinkUrl(base, user) {
+  return stripeLink(base, 'buy.stripe.com', { client_reference_id: user?.id, prefilled_email: user?.email });
+}
+export function portalLinkUrl(base, user) {
+  return stripeLink(base, 'billing.stripe.com', { prefilled_email: user?.email });
+}
+// A completed Payment Link checkout, read straight from the signed webhook event (no Stripe API call).
+export function sessionSubscriptionRow(session) {
+  const userId = session?.client_reference_id;
+  if (!UUID.test(String(userId || '')) || !session.subscription) return null;
+  return {
+    user_id: userId,
+    stripe_customer_id: String(session.customer || ''),
+    stripe_subscription_id: String(session.subscription),
+    stripe_price_id: null,
+    status: ['paid', 'no_payment_required'].includes(session.payment_status) ? 'active' : 'incomplete',
+    current_period_end: null,
+    cancel_at_period_end: false,
+  };
 }
 function stripeHeaders() {
   return { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' };
@@ -70,7 +110,7 @@ export function createBillingRouter({ requireSignedIn }) {
   const signedIn = requireSignedIn;
 
   router.get('/status', signedIn, async (req, res) => {
-    if (!stripeConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
+    if (!dbConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
     try {
       const rows = await dbRequest(`user_subscriptions?select=status,current_period_end,cancel_at_period_end&user_id=eq.${encodeURIComponent(req.user.id)}&limit=1`);
       const sub = rows?.[0] || null;
@@ -81,9 +121,12 @@ export function createBillingRouter({ requireSignedIn }) {
   });
 
   router.post('/checkout', signedIn, async (req, res) => {
-    if (!stripeConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
     const plan = req.body?.plan;
-    const price = PLAN_PRICES[plan]?.();
+    if (!Object.hasOwn(PLAN_PRICES, plan)) return res.status(400).json({ error: 'Choose a valid subscription plan.' });
+    const link = paymentLinkUrl(PAYMENT_LINKS[plan](), req.user);
+    if (link) return res.json({ url: link });
+    if (!stripeConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
+    const price = PLAN_PRICES[plan]();
     if (!price) return res.status(400).json({ error: 'Choose a valid subscription plan.' });
     if (!APP_URL()) return res.status(503).json({ error: 'APP_URL is not configured.' });
     try {
@@ -116,6 +159,8 @@ export function createBillingRouter({ requireSignedIn }) {
   });
 
   router.post('/portal', signedIn, async (req, res) => {
+    const portalLink = portalLinkUrl(PORTAL_LINK(), req.user);
+    if (portalLink) return res.json({ url: portalLink });
     if (!stripeConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
     if (!APP_URL()) return res.status(503).json({ error: 'APP_URL is not configured.' });
     try {
@@ -147,10 +192,19 @@ export function createBillingRouter({ requireSignedIn }) {
           await dbRequest('user_subscriptions?on_conflict=user_id', {
             method: 'POST', body: subscriptionRow(subscription, userId),
           });
+        } else {
+          // Payment Link checkout: the user id arrives as client_reference_id.
+          const row = sessionSubscriptionRow(session);
+          if (row) await dbRequest('user_subscriptions?on_conflict=user_id', { method: 'POST', body: row });
         }
       } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
         const subscription = event.data.object;
-        const userId = subscription.metadata?.supabase_user_id;
+        let userId = subscription.metadata?.supabase_user_id;
+        if (!userId && subscription.id) {
+          // Payment Link subscriptions carry no metadata, so find the user by the subscription id.
+          const rows = await dbRequest(`user_subscriptions?select=user_id&stripe_subscription_id=eq.${encodeURIComponent(subscription.id)}&limit=1`);
+          userId = rows?.[0]?.user_id;
+        }
         if (userId) await dbRequest('user_subscriptions?on_conflict=user_id', {
           method: 'POST', body: subscriptionRow(subscription, userId),
         });
