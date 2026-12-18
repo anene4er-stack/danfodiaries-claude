@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: kickstarter-backer-report
+expected_outcome: |
+  An SQL file (and CSV) the owner can run in Supabase, with the right end date per tier for a
+  June 2027 launch, and a plain-language summary of who was skipped and what to chase.
+context:
+  scaffold_script: place-files.sh

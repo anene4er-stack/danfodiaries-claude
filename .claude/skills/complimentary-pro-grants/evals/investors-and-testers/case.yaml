@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: investors-and-testers
+expected_outcome: |
+  Grants with no end date for the two investors and an end date of 2027-03-20 (three months
+  from 2026-12-20) for the two testers, Sam only once, with steps the owner can follow.

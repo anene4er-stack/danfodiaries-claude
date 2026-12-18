@@ -1,0 +1,14 @@
+Backer Number,Backer UID,Backer Name,Email,Shipping Country,Shipping Amount,Reward Title,Reward Minimum,Reward ID,Pledge Amount,Pledged At,Rewards Sent?,Pledged Status,Notes,Team member emails (Team founding pack only)
+1,1001,Ada Okafor,ada.okafor@example.com,US,$0.00,Early bird founding year,$39.00,11,$39.00,2027-01-05,,collected,,
+2,1002,Ben Carter,BEN.CARTER@Example.com ,GB,$0.00,Founding year,$59.00,12,$65.00,2027-01-06,,collected,,
+3,1003,Chioma N'Diaye,chioma@example.org,NG,$0.00,Two founding years,$99.00,13,$99.00,2027-01-07,,collected,,
+4,1004,Dana Lee,dana.lee@example.com,US,$0.00,Founding Circle,$249.00,14,$300.00,2027-01-08,,collected,,
+5,1005,Eli Brooks,eli@example.com,US,$0.00,Thank you,$5.00,10,$5.00,2027-01-09,,collected,,
+6,1006,Fay Moss,fay@example.com,CA,$0.00,Founding year,$59.00,12,$59.00,2027-01-10,,dropped,,
+7,1007,Gus Patel,not-an-email,US,$0.00,Founding year,$59.00,12,$59.00,2027-01-11,,collected,,
+8,1008,Hana Ito,hana@example.com,JP,$0.00,Team founding pack,$990.00,15,$990.00,2027-01-12,,collected,,"hana@example.com, coach1@example.com; coach2@example.com
+coach3@example.com"
+9,1009,Ivan Rossi,ivan@example.com,IT,$0.00,Team founding pack,$990.00,15,$990.00,2027-01-13,,collected,,
+10,1010,Jo Kim,ada.okafor@example.com,US,$0.00,Founding Circle,$249.00,14,$249.00,2027-01-14,,collected,,
+11,1011,Kai Silva,kai@example.com,BR,$0.00,Mystery bonus tier,$150.00,99,$150.00,2027-01-15,,collected,,
+12,1012,Lin Wu,lin@example.com,SG,$0.00,,$59.00,12,$59.00,2027-01-16,,collected,,
