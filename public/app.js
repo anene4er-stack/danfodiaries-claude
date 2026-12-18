@@ -571,7 +571,7 @@ function checkoutButtons(statusLine) {
   };
   wrap.append(
     h('button', { type: 'button', class: 'small', onclick: () => go('monthly') }, 'Subscribe — $8/month'),
-    h('button', { type: 'button', class: 'small', onclick: () => go('annual') }, 'Subscribe — $99/year'),
+    h('button', { type: 'button', class: 'small', onclick: () => go('annual') }, 'Subscribe — $79/year'),
   );
   return wrap;
 }
@@ -590,7 +590,7 @@ function lockedNotice(kind, lawId) {
     status.textContent = 'Free accounts include the Rhythm and Compensation assessments.';
     box.append(status, h('button', { type: 'button', class: 'small', onclick: goToSignIn }, 'Sign in or create an account'));
   } else {
-    status.textContent = 'Pro is $8 a month or $99 a year.';
+    status.textContent = 'Pro is $8 a month or $79 a year.';
     box.append(status, checkoutButtons(status));
   }
   return box;
@@ -677,7 +677,7 @@ function renderBilling(box) {
     }
   };
   const monthly = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'monthly' }) }, 'Subscribe — $8/month');
-  const annual = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'annual' }) }, 'Subscribe — $99/year');
+  const annual = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'annual' }) }, 'Subscribe — $79/year');
   const portal = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/portal', {}) }, 'Manage billing');
   panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
   box.append(panel);
@@ -1087,7 +1087,7 @@ function showAbout() {
       h('h3', {}, 'Free and Pro'),
       h('ul', {},
         h('li', {}, h('strong', {}, 'Free account. '), 'The ', h('a', { href: '#rhythm' }, 'Rhythm'), ' and ', h('a', { href: '#compensation' }, 'Compensation'), ' assessments, saved to your History.'),
-        h('li', {}, h('strong', {}, 'Pro, $8 a month or $99 a year. '), 'All 7 laws and reflections.'),
+        h('li', {}, h('strong', {}, 'Pro, $8 a month or $79 a year. '), 'All 7 laws and reflections.'),
       ),
       h('p', {}, UPGRADE),
     ) : '',
