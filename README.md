@@ -439,7 +439,9 @@ webhook-synchronized subscription status. It requires a signed-in Supabase user.
 2. Set the server-only environment variables shown in `.env.example`: `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_ANNUAL`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `APP_URL`.
-3. In Stripe, create recurring prices for $8/month and $99/year and copy their Price IDs.
+3. In Stripe, create recurring prices for $8/month and $79/year and copy their Price IDs.
+   Stripe prices can't be edited: to change a price later, create a new one, put its ID (or its
+   Payment Link) in the matching variable, and redeploy. Existing subscribers keep their old price.
 4. Add a webhook endpoint at `https://YOUR_APP_DOMAIN/api/billing/webhook`. Subscribe to
    `checkout.session.completed`, `customer.subscription.updated`, and
    `customer.subscription.deleted`. Copy its signing secret to `STRIPE_WEBHOOK_SECRET`.
@@ -450,7 +452,7 @@ webhook-synchronized subscription status. It requires a signed-in Supabase user.
 Instead of step 2's `STRIPE_SECRET_KEY` and price IDs, you can use Stripe-hosted Payment Links:
 
 1. In Stripe (live mode) open Payment Links, create one link for the $8/month price and one for
-   the $99/year price, and set each link's after-payment redirect to
+   the $79/year price, and set each link's after-payment redirect to
    `https://YOUR_APP_DOMAIN/?billing=success`.
 2. Set `STRIPE_PAYMENT_LINK_MONTHLY` and `STRIPE_PAYMENT_LINK_ANNUAL` (the `https://buy.stripe.com/...`
    URLs). Optionally set `STRIPE_PORTAL_LINK` to the customer portal login link
