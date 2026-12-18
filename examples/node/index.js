@@ -14,7 +14,7 @@ if (!API_KEY) {
 const client = new Anthropic({ apiKey: API_KEY });
 
 const prompt = `
-Human: Write a short, warm message about why journaling helps people feel more grounded and reflective for the DanfoDiaries app.
+Human: Write a short, warm message about why journaling helps people feel more grounded and reflective for the 7 Laws App.
 
 Assistant:
 `;

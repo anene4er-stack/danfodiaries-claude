@@ -1,6 +1,6 @@
-# DanfoDiaries — Claude integration
+# 7 Laws App
 
-This repository now includes a small Express API that connects DanfoDiaries to Anthropic Claude.
+The 7 Laws App: a small Express API and web page that read your life and work through seven laws, with reflections from Anthropic Claude. The live prototype is at https://7laws.app.
 
 What is included
 - Express server for local API integration

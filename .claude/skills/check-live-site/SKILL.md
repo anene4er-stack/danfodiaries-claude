@@ -1,23 +1,23 @@
 ---
 name: check-live-site
-description: Check that the live 7 Laws App site on Netlify (danfodiaries-laws.netlify.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
+description: Check that the live 7 Laws App site on Netlify (7laws.app) is up after a deploy or merge, and diagnose failures, especially reflection errors, from Netlify's function logs. Use when asked to check, verify or test the live site or a deploy, or when visitors report errors.
 ---
 
 # Check the live 7 Laws App site
 
-The site was called DanfoDiaries until December 2026; the Netlify project, web address and repository still use that name.
+The site is at https://7laws.app. Its Netlify project, GitHub repository and cloud environment still have older internal names, used below only because the tools need them.
 
 The site is the Netlify project **danfodiaries-laws**:
 
 - Site id: `723bee60-4aa5-4a3e-b561-faa75f52bada`
-- URL: https://danfodiaries-laws.netlify.app
+- URL: https://7laws.app (the custom domain; the Netlify default address also serves the site)
 - Admin: https://app.netlify.com/projects/danfodiaries-laws
 
 Netlify builds `main` from GitHub (`anene4er-stack/danfodiaries-claude`). The static page comes from `public/`. The API is a single function, `netlify/functions/api.mjs`, which wraps the Express app in `src/server.js`.
 
 ## 1. Make sure the site can be reached
 
-The cloud session's network must allow `danfodiaries-laws.netlify.app`. The personal environment **danfodiaries** allows it. If `curl` fails with `CONNECT tunnel failed, response 403`, the session isn't on that environment. Do this:
+The cloud session's network must allow `7laws.app`. The personal environment **danfodiaries** allows it. If `curl` fails with `CONNECT tunnel failed, response 403`, the session isn't on that environment. Do this:
 
 1. Call `get_environment`.
 2. If **danfodiaries** is listed in `saved_for_session_repositories`, move this session onto it with `switch_environment`.
@@ -27,7 +27,7 @@ Don't treat a blocked request as "the site is down".
 ## 2. Probe the site
 
 ```bash
-B=https://danfodiaries-laws.netlify.app
+B=https://7laws.app
 for u in / /app.js /styles.css /api /api/config /health /api/rhythm /api/history; do
   echo "$u $(curl -s -o /dev/null -w '%{http_code}' $B$u)"
 done

@@ -1,7 +1,7 @@
 {
-  "name": "danfodiaries-claude",
+  "name": "7-laws-app",
   "version": "1.0.0",
-  "description": "DanfoDiaries Claude integration starter app",
+  "description": "7 Laws App: assessments and Claude reflections for seven laws",
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",

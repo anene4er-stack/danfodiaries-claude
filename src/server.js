@@ -113,7 +113,7 @@ app.use('/api/history', eventLimiter, auth.requireSignedIn, history.router);
 app.use('/api/billing', createBillingRouter({ requireSignedIn: auth.requireSignedIn }));
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'danfodiaries-claude' });
+  res.json({ status: 'ok', service: '7-laws-app' });
 });
 
 app.post('/api/chat', ...aiLimiter, requireKey, async (req, res) => {
