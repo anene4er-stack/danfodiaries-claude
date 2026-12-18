@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import { isProStatus } from './access.js';
 
 const PLAN_PRICES = {
   monthly: () => process.env.STRIPE_PRICE_MONTHLY,
@@ -114,7 +115,7 @@ export function createBillingRouter({ requireSignedIn }) {
     try {
       const rows = await dbRequest(`user_subscriptions?select=status,current_period_end,cancel_at_period_end&user_id=eq.${encodeURIComponent(req.user.id)}&limit=1`);
       const sub = rows?.[0] || null;
-      res.json({ plan: sub && ['active', 'trialing'].includes(sub.status) ? 'pro' : 'free', subscription: sub });
+      res.json({ plan: sub && isProStatus(sub.status) ? 'pro' : 'free', subscription: sub });
     } catch {
       res.status(502).json({ error: 'Your subscription status could not be loaded.' });
     }

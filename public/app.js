@@ -517,6 +517,85 @@ let notice = null; // a one-off message for the sign-in box
 let noticeIsError = false;
 let accountNote = null; // a one-off message shown under "Signed in as ..."
 
+// ---------- Free and Pro ----------
+
+// What this person can use, from GET /api/access: { tiers, plan, laws, reflections, freeLaws }.
+// The server enforces the same rules; this only decides what the page shows as locked.
+let access = null;
+let accessKey;
+const UPGRADE = 'Join Pro to have access to all 7 laws and reflections.';
+const canUse = (lawId) => !access || access.laws.includes(lawId);
+const canReflect = () => !access || access.reflections;
+
+async function refreshAccess() {
+  try { access = await api('/api/access'); } catch { access = null; }
+  markTabs();
+  const key = JSON.stringify(access);
+  if (key === accessKey) return;
+  const first = accessKey === undefined;
+  accessKey = key;
+  route(first); // the first time shows the page; later, sign-in or a new plan redraws it
+}
+
+// Marks the laws that need Pro, for anyone who is not a Pro member yet.
+function markTabs() {
+  const showBadges = access?.tiers && access.plan !== 'pro';
+  document.querySelectorAll('#tabs button[data-law]').forEach((button) => {
+    button.querySelector('.pro-badge')?.remove();
+    if (showBadges && !access.freeLaws.includes(button.dataset.id)) button.append(h('span', { class: 'pro-badge' }, 'Pro'));
+  });
+}
+
+function goToSignIn() {
+  const input = document.querySelector('#account input[type="email"]');
+  if (!input) return;
+  input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  input.focus({ preventScroll: true });
+}
+
+// Subscribe buttons that start Stripe checkout. Problems are shown in `statusLine`.
+function checkoutButtons(statusLine) {
+  const wrap = h('div', { class: 'billing-actions' });
+  const go = async (plan) => {
+    const buttons = wrap.querySelectorAll('button');
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      const result = await api('/api/billing/checkout', { plan });
+      if (result.url) location.assign(result.url);
+    } catch (error) {
+      statusLine.className = 'error';
+      statusLine.textContent = error.message;
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  };
+  wrap.append(
+    h('button', { type: 'button', class: 'small', onclick: () => go('monthly') }, 'Subscribe — $8/month'),
+    h('button', { type: 'button', class: 'small', onclick: () => go('annual') }, 'Subscribe — $99/year'),
+  );
+  return wrap;
+}
+
+// Shown in place of an assessment or the reflection box that this person cannot use yet.
+function lockedNotice(kind, lawId) {
+  const signedOut = !current;
+  if (kind === 'assessment' && signedOut && access?.freeLaws.includes(lawId)) {
+    return h('div', { class: 'locked' },
+      h('p', {}, h('strong', {}, 'Free with an account. '), 'Create a free account or sign in to use the Rhythm and Compensation assessments.'),
+      h('button', { type: 'button', class: 'small', onclick: goToSignIn }, 'Sign in or create an account'));
+  }
+  const status = h('p', { class: 'hint' });
+  const box = h('div', { class: 'locked' }, h('p', {}, h('strong', {}, 'Pro. '), UPGRADE));
+  if (signedOut) {
+    status.textContent = 'Free accounts include the Rhythm and Compensation assessments.';
+    box.append(status, h('button', { type: 'button', class: 'small', onclick: goToSignIn }, 'Sign in or create an account'));
+  } else {
+    status.textContent = 'Pro is $8 a month or $99 a year.';
+    box.append(status, checkoutButtons(status));
+  }
+  return box;
+}
+
 
 function readSession() {
   try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch { return null; }
@@ -606,7 +685,7 @@ function renderBilling(box) {
     const sub = result.subscription;
     statusLine.textContent = result.plan === 'pro'
       ? `Pro membership active. Status: ${sub.status}.${sub.current_period_end ? ` Current period ends ${new Date(sub.current_period_end).toLocaleDateString()}.` : ''}${sub.cancel_at_period_end ? ' Cancellation is scheduled at period end.' : ''}`
-      : 'Free plan. Upgrade to Pro to unlock premium features.';
+      : `Free plan: the Rhythm and Compensation assessments. ${UPGRADE}`;
     monthly.hidden = result.plan === 'pro';
     annual.hidden = result.plan === 'pro';
     portal.hidden = !sub;
@@ -616,7 +695,7 @@ function renderBilling(box) {
 function renderAccount() {
   const box = document.getElementById('account');
   if (!box) return;
-  if (!signInConfig) { box.replaceChildren(); return; }
+  if (!signInConfig) { box.replaceChildren(); refreshAccess(); return; }
   if (current) {
     const extra = accountNote;
     accountNote = null;
@@ -625,11 +704,12 @@ function renderAccount() {
       extra ? h('p', { class: 'hint saved' }, extra) : '');
     renderBilling(box);
     refreshHistoryView();
+    refreshAccess();
     return;
   }
   const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', required: true });
   const password = h('input', { type: 'password', placeholder: 'Password (8+ characters)', autocomplete: 'current-password', required: true, minlength: 8 });
-  const note = h('p', { class: 'hint' }, notice || 'Sign in to save your results to History and to use reflections.');
+  const note = h('p', { class: 'hint' }, notice || `Create a free account to use the Rhythm and Compensation assessments and save them to your History. ${UPGRADE}`);
   if (noticeIsError) note.className = 'error';
   notice = null;
   noticeIsError = false;
@@ -672,6 +752,7 @@ function renderAccount() {
   form.querySelector('[data-action="signup"]').addEventListener('click', () => { if (form.reportValidity()) run('signup'); });
   resend.addEventListener('click', () => { if (email.reportValidity()) run('resend'); });
   box.replaceChildren(form);
+  refreshAccess();
 }
 
 async function loadAccount() {
@@ -680,6 +761,14 @@ async function loadAccount() {
     signInConfig = config.signIn || null;
   } catch { signInConfig = null; }
   current = readSession();
+  // Stripe sends people back with ?billing=success or ?billing=cancelled.
+  const billing = new URLSearchParams(location.search).get('billing');
+  if (billing === 'success' || billing === 'cancelled') {
+    accountNote = billing === 'success'
+      ? 'Thank you for joining Pro. If a law is still locked, wait a minute and reload the page.'
+      : 'Checkout was cancelled. You have not been charged.';
+    history.replaceState(null, '', `${location.pathname}${location.hash}`);
+  }
   const redirect = signInConfig ? readAuthRedirect(location.hash) : null;
   if (redirect) {
     history.replaceState(null, '', `${location.pathname}${location.search}`);
@@ -992,8 +1081,16 @@ function showAbout() {
         h('li', {}, h('strong', {}, 'Assessment. '), 'Answer a short form, mostly 1–5 ratings and a few choices. The page scores your answers with fixed rules and returns a diagnosis plus numbered recommendations, each with a reason and an action. This does not use Claude, so it gives the same answer every time.'),
         h('li', {}, h('strong', {}, 'Reflection. '), 'Paste a journal entry and Claude reads it through the lens of that law. This only works where an Anthropic API key is set up; otherwise you will see a message saying so.'),
       ),
-      h('p', {}, h('strong', {}, 'History. '), 'When you are signed in, every assessment and reflection is saved to your ', h('a', { href: '#history' }, 'History'), ', where you can read it again or delete it. Only you can see it. Assessments you run before signing in are not saved, unless you sign in during the same visit: they are saved then.'),
+      h('p', {}, h('strong', {}, 'History. '), 'When you are signed in, every assessment and reflection is saved to your ', h('a', { href: '#history' }, 'History'), ', where you can read it again or delete it. Only you can see it.'),
     ),
+    access?.tiers ? h('section', { class: 'card' },
+      h('h3', {}, 'Free and Pro'),
+      h('ul', {},
+        h('li', {}, h('strong', {}, 'Free account. '), 'The ', h('a', { href: '#rhythm' }, 'Rhythm'), ' and ', h('a', { href: '#compensation' }, 'Compensation'), ' assessments, saved to your History.'),
+        h('li', {}, h('strong', {}, 'Pro, $8 a month or $99 a year. '), 'All 7 laws and reflections.'),
+      ),
+      h('p', {}, UPGRADE),
+    ) : '',
     h('section', { class: 'card' },
       h('h3', {}, 'The seven laws'),
       h('dl', { class: 'about-laws' }, ABOUT_LAWS.map(([id, name, maxim, what]) => [
@@ -1070,34 +1167,38 @@ async function showLaw(id) {
   main.replaceChildren(
     h('h2', {}, fw.law.name),
     h('p', { class: 'maxim' }, `“${fw.law.maxim}”`),
-    h('section', { class: 'card' }, h('h3', {}, 'Assessment'), h('p', { class: 'hint' }, 'Pre-filled with an example. Change anything and run it.'), assessForm, assessOut),
-    h('section', { class: 'card' }, h('h3', {}, 'Reflection'), h('p', { class: 'hint' }, `Claude reads your entry through ${fw.law.name}.`), reflectForm, reflectOut),
+    canUse(law.id)
+      ? h('section', { class: 'card' }, h('h3', {}, 'Assessment'), h('p', { class: 'hint' }, 'Pre-filled with an example. Change anything and run it.'), assessForm, assessOut)
+      : h('section', { class: 'card' }, h('h3', {}, 'Assessment'), lockedNotice('assessment', law.id)),
+    canReflect()
+      ? h('section', { class: 'card' }, h('h3', {}, 'Reflection'), h('p', { class: 'hint' }, `Claude reads your entry through ${fw.law.name}.`), reflectForm, reflectOut)
+      : h('section', { class: 'card' }, h('h3', {}, 'Reflection'), h('p', { class: 'hint' }, `Claude reads a journal entry through ${fw.law.name}.`), lockedNotice('reflection', law.id)),
   );
+}
+
+// Shows the page for the address after "#". A redraw after sign-in passes false, so it is
+// not counted as another page view.
+function route(countView = true) {
+  const id = location.hash.slice(1);
+  const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
+  if (countView) track('page_view', { page: id === 'history' ? 'history' : isLaw ? id : 'about' });
+  if (id === 'history') return showHistory();
+  if (isLaw) return showLaw(id);
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'about')));
+  showAbout();
 }
 
 function init() {
   const tabs = document.getElementById('tabs');
-  const names = {
-    correspondence: 'Correspondence', proportionality: 'Proportionality', cultivation: 'Cultivation',
-    compensation: 'Compensation', reciprocity: 'Reciprocity', rhythm: 'Rhythm', polarity: 'Polarity',
-  };
   tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': 'about', onclick: () => { location.hash = 'about'; } }, 'About'));
   for (const law of LAWS) {
-    tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': law.id, onclick: () => { location.hash = law.id; } }, names[law.id]));
+    tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': law.id, 'data-law': '', onclick: () => { location.hash = law.id; } }, LAW_NAMES[law.id]));
   }
   tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': 'history', onclick: () => { location.hash = 'history'; } }, 'History'));
-  const route = () => {
-    const id = location.hash.slice(1);
-    const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
-    if (id === 'history') { track('page_view', { page: 'history' }); return showHistory(); }
-    track('page_view', { page: isLaw ? id : 'about' });
-    if (isLaw) return showLaw(id);
-    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === 'about')));
-    showAbout();
-  };
   window.addEventListener('hashchange', route);
-  route();
 }
 
+// The first page is shown once sign-in and access are known (see refreshAccess), so locked
+// laws never flash open.
 init();
 loadAccount();
