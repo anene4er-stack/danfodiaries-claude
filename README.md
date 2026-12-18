@@ -78,7 +78,8 @@ Notes
   minute per visitor, and errors from the AI provider are never shown to callers. The rate limit is held in
   memory per server instance, so it is best effort until accounts and a shared store are added.
 - Sign-in: set `REQUIRE_AUTH=true` with `SUPABASE_URL` and `SUPABASE_ANON_KEY` (see `.env.example`) and chat and
-  reflections need a signed-in Supabase user. The page then shows a sign-in form, and rate limits count per user.
+  reflections need a signed-in Supabase user. With sign-in set up, free accounts get the Rhythm and Compensation
+  assessments and Pro members get every law and reflections (see "Free and Pro" below). The page then shows a sign-in form, and rate limits count per user.
   It is off by default so the current public site keeps working. If it is on and the Supabase values are missing,
   the endpoints refuse requests instead of opening up.
 - Analytics: the page sends anonymous events (`page_view`, `assessment_run`, `reflection_written`, `signup`,
@@ -467,5 +468,21 @@ The browser receives only Stripe-hosted redirect URLs. Secret keys and the Supab
 role key are used only by the server. Subscription status is updated by verified webhooks;
 do not grant paid access based only on the Checkout success redirect.
 
-This branch adds the billing foundation and account controls. Premium feature enforcement and
-live payment testing still need to be completed before launch.
+### Free and Pro
+
+When sign-in is set up (`SUPABASE_URL` and `SUPABASE_ANON_KEY`), access depends on the plan:
+
+| | Assessments | Reflections |
+|---|---|---|
+| Signed out | none: the page asks people to create a free account | no |
+| Free account | Rhythm and Compensation | no |
+| Pro (`active` or `trialing` subscription) | all seven laws | yes |
+
+The server enforces this in `src/access.js`; the page reads `GET /api/access` only to show which
+laws are locked. The plan is read from `user_subscriptions` with the person's own sign-in token,
+so `supabase/billing.sql` must have been run; if the plan cannot be read, the person is treated as
+on the free plan. Locked requests get 401 (sign in first) or 403 with
+"Join Pro to have access to all 7 laws and reflections." `/api/chat` and `/api/journal/reflect`
+also need Pro. Without sign-in set up (for example when running locally), everything stays open.
+
+Live payment testing still needs to be completed before launch.

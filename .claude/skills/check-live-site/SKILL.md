@@ -28,14 +28,16 @@ Don't treat a blocked request as "the site is down".
 
 ```bash
 B=https://7laws.app
-for u in / /app.js /styles.css /api /api/config /health /api/rhythm /api/history; do
+for u in / /app.js /styles.css /api /api/config /api/access /health /api/rhythm /api/history; do
   echo "$u $(curl -s -o /dev/null -w '%{http_code}' $B$u)"
 done
 curl -s $B/ | grep -o '<title>[^<]*'
 curl -s $B/health; echo
-# Assessment: runs without Claude, so it costs nothing
+# Free and Pro: what a signed-out visitor gets
+curl -s $B/api/access; echo
+# Assessment without a sign-in: refused when sign-in is set up (free accounts get Rhythm and Compensation)
 curl -s -w ' %{http_code}\n' -X POST -H 'Content-Type: application/json' \
-  -d '{"scale":"anxiety-excitement","position":2}' $B/api/polarity/assess | tail -c 200
+  -d '{"season":"valley","activity":"restoring"}' $B/api/rhythm/assess | tail -c 200
 # Analytics: a valid event is accepted, anything else is refused
 curl -s -w ' %{http_code}\n' -X POST -H 'Content-Type: application/json' \
   -d '{"event":"page_view","visitorId":"livecheck-0000-0000-0000-000000000001","props":{"page":"about"}}' $B/api/events
@@ -51,7 +53,9 @@ What a healthy site returns:
 - Every GET returns 200, except `/api/history`, which returns 401 without a sign-in token.
 - The page title is "7 Laws App", and `/api` reports `"name":"7 Laws App API"`.
 - `/health` returns `{"status":"ok",...}`.
-- The assessment returns 200 with JSON.
+- `/api/access` returns `{"tiers":true,"plan":"none","laws":[],"reflections":false,"freeLaws":["rhythm","compensation"]}`. If it says `"tiers":false`, sign-in (Supabase) is not set up on Netlify, so every law and reflection is open to everyone.
+- The signed-out assessment returns 401 "Create a free account or sign in to use the Rhythm and Compensation assessments. Join Pro…". With `"tiers":false` it returns 200 with JSON instead.
+- Free accounts get the Rhythm and Compensation assessments; Pro (an `active` or `trialing` row in `user_subscriptions`) gets all seven laws and reflections. A signed-in request that gets 403 "Join Pro to have access to all 7 laws and reflections." is on the free plan. If a paying member gets 403, check their `user_subscriptions` row and that `supabase/billing.sql` has been run.
 - `GET /api/history` without a token returns 401 "Please sign in to see your history." A 503 "History is not set up on this site yet" for a signed-in request means `supabase/history.sql` has not been run in Supabase.
 - The valid analytics event returns 202 `{"ok":true}` and the unknown one returns 400. Each accepted event is logged as `analytics <event> <law or page>`, so a `get-request-logs` search for `LogText` `analytics page_view` should find the test event. The check adds one test page view to the counts.
 
@@ -61,7 +65,8 @@ What a healthy site returns:
 |---|---|
 | 200 with `title` and `reflection` | Works. |
 | 503 "Reflections are not set up on this site yet" | No `ANTHROPIC_API_KEY` is set on Netlify. This is expected if the owner chose assessments only. |
-| 401 "Please sign in…" or 503 "Sign-in is not configured…" | `REQUIRE_AUTH=true` is on. This is the app's own sign-in check (`src/auth.js`), not Anthropic. |
+| 401 "Please sign in…", 401 "Sign in to use reflections…" or 503 "Sign-in is not configured…" | The app's own sign-in check (`src/auth.js`, `src/access.js`), not Anthropic. Reflections need a signed-in Pro member. |
+| 403 "Join Pro to have access to all 7 laws and reflections." | Signed in, but on the free plan (`src/access.js`). |
 | 429 | The per-visitor rate limit was hit (10 per minute). Wait and retry. |
 | 502 "Something went wrong while contacting the assistant." | Anthropic refused the call. The real reason is only in the logs, so go to step 4. |
 

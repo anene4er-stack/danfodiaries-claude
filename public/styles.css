@@ -117,3 +117,10 @@ a { color: var(--accent); }
 
 .billing-panel { margin-top: 12px; }
 .billing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* Free and Pro */
+.pro-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: .7rem; font-weight: 700; letter-spacing: .02em; vertical-align: middle; background: var(--accent); color: var(--accent-ink); }
+nav#tabs button[aria-selected="true"] .pro-badge { background: var(--accent-ink); color: var(--accent); }
+.locked { border-left: 3px solid var(--accent); padding: 4px 12px; }
+.locked p { margin: .3rem 0; }
+.locked .billing-actions { margin-top: 6px; }

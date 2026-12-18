@@ -34,17 +34,24 @@ function call(method, path, { body, auth, extra = {} } = {}) {
 }
 
 // Stands in for Supabase's REST API. `routes` answers by method and path prefix.
+// Plan lookups (user_subscriptions) answer from `plan` and are kept out of `calls`: these
+// tests are about History, so the signed-in person is a Pro member unless a test says not.
 let calls;
 let routes;
+let plan;
 const realFetch = globalThis.fetch;
 const realCreate = anthropic.messages.create;
 const quiet = console.error;
 beforeEach(() => {
   calls = [];
   routes = {};
+  plan = [{ status: 'active' }];
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     if (u.host !== 'proj.supabase.co') return realFetch(url, init);
+    if (u.pathname === '/rest/v1/user_subscriptions') {
+      return new Response(JSON.stringify(plan), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     const entry = { method: init.method || 'GET', path: u.pathname.replace('/rest/v1/', ''), search: u.search, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
     calls.push(entry);
     const key = Object.keys(routes).find((k) => `${entry.method} ${entry.path}`.startsWith(k));
@@ -61,20 +68,57 @@ afterEach(() => {
 
 const savedRow = { id: '22222222-2222-4222-8222-222222222222', created_at: '2026-12-10T12:00:00Z' };
 
-test('an assessment from someone signed out is answered and not saved', async () => {
-  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 } });
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.ok(Array.isArray(body.recommendations));
-  assert.equal('saved' in body, false);
+test('an assessment from someone signed out is refused and nothing is saved', async () => {
+  const res = await call('POST', '/api/rhythm/assess', { body: { season: 'peak', activity: 'executing' } });
+  assert.equal(res.status, 401);
+  assert.match((await res.json()).error, /Create a free account/);
   assert.equal(calls.length, 0);
 });
 
 test('a bad token on an assessment counts as signed out', async () => {
-  const res = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 }, auth: token(undefined, 'wrong-secret') });
-  assert.equal(res.status, 200);
-  assert.equal('saved' in (await res.json()), false);
+  const res = await call('POST', '/api/rhythm/assess', { body: { season: 'peak', activity: 'executing' }, auth: token(undefined, 'wrong-secret') });
+  assert.equal(res.status, 401);
   assert.equal(calls.length, 0);
+});
+
+test('a free account\'s Rhythm assessment is saved, and a Pro-only law is refused without saving', async () => {
+  plan = [];
+  routes['POST history_entries'] = () => [201, [savedRow]];
+  const rhythm = await call('POST', '/api/rhythm/assess', { body: { season: 'peak', activity: 'executing' }, auth: token() });
+  assert.equal(rhythm.status, 200);
+  assert.deepEqual((await rhythm.json()).saved, savedRow);
+  const polarity = await call('POST', '/api/polarity/assess', { body: { scale: 'anxiety-excitement', position: 2 }, auth: token() });
+  assert.equal(polarity.status, 403);
+  assert.deepEqual(calls.map((c) => c.body.law), ['rhythm']);
+});
+
+test('a free account cannot reflect, and it does not use up the daily count', async () => {
+  plan = [];
+  let claudeCalls = 0;
+  anthropic.messages.create = async () => { claudeCalls += 1; return { content: [{ type: 'text', text: 'x' }] }; };
+  const res = await call('POST', '/api/rhythm/reflect', { body: { content: 'A long day.' }, auth: token() });
+  assert.equal(res.status, 403);
+  assert.match((await res.json()).error, /Join Pro/);
+  assert.equal(claudeCalls, 0);
+  assert.equal(calls.length, 0);
+});
+
+test('/api/access says what each person can use', async () => {
+  const get = async (auth) => (await call('GET', '/api/access', { auth })).json();
+  assert.deepEqual(await get(), { tiers: true, plan: 'none', laws: [], reflections: false, freeLaws: ['rhythm', 'compensation'] });
+  plan = [];
+  assert.deepEqual(await get(token()), { tiers: true, plan: 'free', laws: ['rhythm', 'compensation'], reflections: false, freeLaws: ['rhythm', 'compensation'] });
+  plan = [{ status: 'active' }];
+  const pro = await get(token());
+  assert.equal(pro.plan, 'pro');
+  assert.equal(pro.laws.length, 7);
+  assert.equal(pro.reflections, true);
+});
+
+test('if the plan cannot be read, the person is treated as on the free plan', async () => {
+  globalThis.fetch = async () => { throw new TypeError('network down'); };
+  const res = await call('GET', '/api/access', { auth: token() });
+  assert.equal((await res.json()).plan, 'free');
 });
 
 test('a signed-in assessment is saved with the person\'s own token', async () => {

@@ -86,7 +86,7 @@ test('without an API key chat and journal answer 503 while assessments still wor
   }
 });
 
-test('with REQUIRE_AUTH on, AI endpoints need a valid sign-in and assessments stay open', async () => {
+test('with sign-in on, AI endpoints need Pro, free accounts get Rhythm and Compensation, and signed-out visitors get neither', async () => {
   const saved = { a: process.env.REQUIRE_AUTH, b: process.env.SUPABASE_JWT_SECRET, c: process.env.SUPABASE_ANON_KEY, d: process.env.SUPABASE_URL };
   process.env.REQUIRE_AUTH = 'true';
   process.env.SUPABASE_JWT_SECRET = 'test-secret';
@@ -102,6 +102,18 @@ test('with REQUIRE_AUTH on, AI endpoints need a valid sign-in and assessments st
     headers: { 'content-type': 'application/json', 'x-nf-client-connection-ip': '2.2.2.2', ...(t ? { authorization: `Bearer ${t}` } : {}) },
     body: JSON.stringify(body),
   }), context);
+  // Stands in for Supabase: the person's subscription row, the daily reflection count, and History.
+  let subscription = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = new URL(String(url));
+    if (u.host !== 'example.supabase.co') return realFetch(url, init);
+    const rows = u.pathname.endsWith('/user_subscriptions') ? subscription
+      : u.pathname.endsWith('/rpc/claim_reflection') ? true : [];
+    return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const rhythm = { season: 'valley', activity: 'restoring' };
+  const polarity = { scale: 'anxiety-excitement', position: 2 };
   try {
     await withFakeClaude(reply('Hello'), async () => {
       assert.equal((await withToken('/api/chat', { message: 'Hi' })).status, 401);
@@ -109,14 +121,42 @@ test('with REQUIRE_AUTH on, AI endpoints need a valid sign-in and assessments st
       assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' })).status, 401);
       assert.equal((await withToken('/api/chat', { message: 'Hi' }, token('wrong-secret'))).status, 401);
       assert.equal((await withToken('/api/chat', { message: 'Hi' }, token('test-secret', 1))).status, 401);
-      assert.equal((await withToken('/api/chat', { message: 'Hi' }, token('test-secret'))).status, 200);
-      assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' }, token('test-secret'))).status, 200);
-      assert.equal((await post('/api/rhythm/assess', { season: 'valley', activity: 'restoring' }, '2.2.2.2')).status, 200);
+
+      // Signed out: no assessments, with a message about the free account.
+      const signedOut = await withToken('/api/rhythm/assess', rhythm);
+      assert.equal(signedOut.status, 401);
+      assert.match((await signedOut.json()).error, /free account.*Rhythm and Compensation.*Join Pro/);
+      assert.equal((await withToken('/api/polarity/assess', polarity)).status, 401);
+
+      // Free account: Rhythm and Compensation only, and no reflections.
+      const free = token('test-secret');
+      assert.equal((await withToken('/api/rhythm/assess', rhythm, free)).status, 200);
+      assert.equal((await withToken('/api/compensation/assess', {}, free)).status, 400, 'an empty form reaches the form check, so the law is open');
+      const locked = await withToken('/api/polarity/assess', polarity, free);
+      assert.equal(locked.status, 403);
+      assert.deepEqual(await locked.json(), { error: 'Join Pro to have access to all 7 laws and reflections.', access: 'pro' });
+      assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' }, free)).status, 403);
+      assert.equal((await withToken('/api/chat', { message: 'Hi' }, free)).status, 403);
+      assert.equal((await withToken('/api/journal/reflect', { content: 'A day.' }, free)).status, 403);
+
+      // A cancelled or unpaid subscription is still the free plan.
+      subscription = [{ status: 'canceled' }];
+      assert.equal((await withToken('/api/polarity/assess', polarity, free)).status, 403);
+
+      // Pro: every law and reflections.
+      subscription = [{ status: 'active' }];
+      const pro = token('test-secret');
+      assert.equal((await withToken('/api/polarity/assess', polarity, pro)).status, 200);
+      assert.equal((await withToken('/api/chat', { message: 'Hi' }, pro)).status, 200);
+      assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' }, pro)).status, 200);
+      subscription = [{ status: 'trialing' }];
+      assert.equal((await withToken('/api/polarity/reflect', { content: 'A day.' }, pro)).status, 200);
     });
     const cfg = await (await handler(new Request('https://example.netlify.app/api/config'), context)).text();
     assert.match(cfg, /public-anon-key/);
     assert.doesNotMatch(cfg, /test-secret/);
   } finally {
+    globalThis.fetch = realFetch;
     for (const [key, v] of [['REQUIRE_AUTH', saved.a], ['SUPABASE_JWT_SECRET', saved.b], ['SUPABASE_ANON_KEY', saved.c], ['SUPABASE_URL', saved.d]]) {
       if (v === undefined) delete process.env[key]; else process.env[key] = v;
     }

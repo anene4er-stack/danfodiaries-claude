@@ -17,6 +17,7 @@ import { createAuth } from './auth.js';
 import { createAnalytics } from './analytics.js';
 import { createHistory } from './history.js';
 import { createBillingRouter } from './billing.js';
+import { createAccess } from './access.js';
 
 dotenv.config();
 
@@ -47,6 +48,10 @@ const eventLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 const aiLimiter = [auth.requireUser, limiter];
 // Signed-in people's assessments and reflections are saved to their history.
 export const history = createHistory();
+// Free accounts get the Rhythm and Compensation assessments; Pro gets all seven laws and reflections.
+const access = createAccess();
+// Everything that calls Claude: per-visitor limits, then Pro.
+const proAi = [...aiLimiter, auth.optionalUser, access.pro];
 const requireKey = (_req, res, next) => {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return next();
   res.status(503).json({
@@ -68,6 +73,7 @@ app.get('/api', (_req, res) => {
     endpoints: [
       '/health',
       '/api/config',
+      '/api/access',
       '/api/events',
       '/api/history',
       '/api/history/:id',
@@ -108,6 +114,7 @@ app.get('/api/config', (_req, res) => {
 });
 
 app.post('/api/events', eventLimiter, analytics.handler);
+app.get('/api/access', eventLimiter, auth.optionalUser, access.summary);
 
 app.use('/api/history', eventLimiter, auth.requireSignedIn, history.router);
 app.use('/api/billing', createBillingRouter({ requireSignedIn: auth.requireSignedIn }));
@@ -116,7 +123,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: '7-laws-app' });
 });
 
-app.post('/api/chat', ...aiLimiter, requireKey, async (req, res) => {
+app.post('/api/chat', ...proAi, requireKey, async (req, res) => {
   const { message } = req.body || {};
 
   if (typeof message !== 'string' || !message.trim()) {
@@ -145,7 +152,7 @@ app.post('/api/chat', ...aiLimiter, requireKey, async (req, res) => {
   }
 });
 
-app.post('/api/journal/reflect', ...aiLimiter, requireKey, async (req, res) => {
+app.post('/api/journal/reflect', ...proAi, requireKey, async (req, res) => {
   const { title, content, mood = 'neutral' } = req.body || {};
 
   if (!content || !String(content).trim()) {
@@ -193,10 +200,10 @@ Provide:
   }
 });
 
-// Reflections call Claude. Without a key (e.g. a hosted site that only offers
-// assessments), answer every reflect request with a clear message instead of an error.
-app.post('/api/:law/reflect', ...aiLimiter, requireKey, auth.optionalUser, history.claimReflection, history.record('reflection'));
-app.post('/api/:law/assess', auth.optionalUser, history.record('assessment'));
+// Reflections call Claude and are for Pro members. Without a key (e.g. a hosted site that only
+// offers assessments), answer every reflect request with a clear message instead of an error.
+app.post('/api/:law/reflect', ...proAi, requireKey, history.claimReflection, history.record('reflection'));
+app.post('/api/:law/assess', auth.optionalUser, access.assessment, history.record('assessment'));
 
 app.use('/api/correspondence', createCorrespondenceRouter({ anthropic, model }));
 app.use('/api/proportionality', createProportionalityRouter({ anthropic, model }));
