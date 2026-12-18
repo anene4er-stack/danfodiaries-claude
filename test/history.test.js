@@ -34,8 +34,9 @@ function call(method, path, { body, auth, extra = {} } = {}) {
 }
 
 // Stands in for Supabase's REST API. `routes` answers by method and path prefix.
-// Plan lookups (user_subscriptions) answer from `plan` and are kept out of `calls`: these
-// tests are about History, so the signed-in person is a Pro member unless a test says not.
+// Plan lookups (user_subscriptions) answer from `plan`, and grant lookups (pro_grants) find
+// none; both are kept out of `calls`: these tests are about History, so the signed-in person
+// is a Pro member unless a test says not.
 let calls;
 let routes;
 let plan;
@@ -51,6 +52,9 @@ beforeEach(() => {
     if (u.host !== 'proj.supabase.co') return realFetch(url, init);
     if (u.pathname === '/rest/v1/user_subscriptions') {
       return new Response(JSON.stringify(plan), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.pathname === '/rest/v1/pro_grants') {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
     }
     const entry = { method: init.method || 'GET', path: u.pathname.replace('/rest/v1/', ''), search: u.search, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
     calls.push(entry);

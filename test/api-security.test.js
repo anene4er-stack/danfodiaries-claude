@@ -104,14 +104,21 @@ test('with sign-in on, AI endpoints need Pro, free accounts get Rhythm and Compe
   }), context);
   // Stands in for Supabase: the person's subscription row, the daily reflection count, and History.
   let subscription = [];
+  let grants = 'missing'; // the pro_grants table does not exist until its SQL is run
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const u = new URL(String(url));
     if (u.host !== 'example.supabase.co') return realFetch(url, init);
+    if (u.pathname.endsWith('/pro_grants') && grants === 'missing') return new Response('{}', { status: 404 });
     const rows = u.pathname.endsWith('/user_subscriptions') ? subscription
-      : u.pathname.endsWith('/rpc/claim_reflection') ? true : [];
+      : u.pathname.endsWith('/pro_grants') ? grants
+        : u.pathname.endsWith('/rpc/claim_reflection') ? true : [];
     return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
   };
+  const accessFor = async (t) => (await handler(new Request('https://example.netlify.app/api/access', {
+    headers: { 'x-nf-client-connection-ip': '2.2.2.2', authorization: `Bearer ${t}` },
+  }), context)).json();
+  const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
   const rhythm = { season: 'valley', activity: 'restoring' };
   const polarity = { scale: 'anxiety-excitement', position: 2 };
   try {
@@ -151,6 +158,28 @@ test('with sign-in on, AI endpoints need Pro, free accounts get Rhythm and Compe
       assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' }, pro)).status, 200);
       subscription = [{ status: 'trialing' }];
       assert.equal((await withToken('/api/polarity/reflect', { content: 'A day.' }, pro)).status, 200);
+
+      // Complimentary Pro for backers: a grant for the person's email that has not ended.
+      subscription = [];
+      const backer = token('test-secret');
+      assert.equal((await accessFor(backer)).plan, 'free', 'no pro_grants table yet: still the free plan');
+      grants = [{ ends_on: day(30) }];
+      assert.equal((await withToken('/api/polarity/assess', polarity, backer)).status, 200);
+      assert.equal((await withToken('/api/rhythm/reflect', { content: 'A day.' }, backer)).status, 200);
+      const granted = await accessFor(backer);
+      assert.equal(granted.plan, 'pro');
+      assert.equal(granted.laws.length, 7);
+      assert.deepEqual(granted.grant, { until: day(30) });
+      grants = [{ ends_on: day(0) }];
+      assert.equal((await withToken('/api/polarity/assess', polarity, backer)).status, 200, 'a grant lasts to the end of its last day');
+      grants = [{ ends_on: day(-1) }];
+      assert.equal((await withToken('/api/polarity/assess', polarity, backer)).status, 403, 'an ended grant is the free plan');
+      assert.equal((await accessFor(backer)).grant, undefined);
+      grants = [{ ends_on: day(-1) }, { ends_on: null }];
+      assert.deepEqual((await accessFor(backer)).grant, { until: null }, 'no end date: Pro with no end');
+      subscription = [{ status: 'active' }];
+      assert.equal((await accessFor(backer)).grant, undefined, 'a paying member is shown their subscription, not the grant');
+      grants = 'missing';
     });
     const cfg = await (await handler(new Request('https://example.netlify.app/api/config'), context)).text();
     assert.match(cfg, /public-anon-key/);

@@ -681,15 +681,26 @@ function renderBilling(box) {
   const portal = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/portal', {}) }, 'Manage billing');
   panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
   box.append(panel);
-  api('/api/billing/status').then((result) => {
+  // Complimentary Pro (for backers and investors) is not a Stripe subscription, so it comes
+  // from /api/access rather than the billing status.
+  Promise.allSettled([api('/api/billing/status'), api('/api/access')]).then(([billing, accessNow]) => {
+    const grant = accessNow.status === 'fulfilled' ? accessNow.value.grant : undefined;
+    if (billing.status === 'rejected' && !grant) { statusLine.textContent = billing.reason.message; return; }
+    const result = billing.status === 'fulfilled' ? billing.value : { plan: 'free' };
     const sub = result.subscription;
+    const until = grant?.until
+      ? new Date(`${grant.until}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' })
+      : '';
     statusLine.textContent = result.plan === 'pro'
       ? `Pro membership active. Status: ${sub.status}.${sub.current_period_end ? ` Current period ends ${new Date(sub.current_period_end).toLocaleDateString()}.` : ''}${sub.cancel_at_period_end ? ' Cancellation is scheduled at period end.' : ''}`
-      : `Free plan: the Rhythm and Compensation assessments. ${UPGRADE}`;
-    monthly.hidden = result.plan === 'pro';
-    annual.hidden = result.plan === 'pro';
+      : grant
+        ? `Complimentary Pro${until ? ` until ${until}` : ''}: all 7 laws and reflections. Thank you for your support.`
+        : `Free plan: the Rhythm and Compensation assessments. ${UPGRADE}`;
+    const isPro = result.plan === 'pro' || Boolean(grant);
+    monthly.hidden = isPro;
+    annual.hidden = isPro;
     portal.hidden = !sub;
-  }).catch((error) => { statusLine.textContent = error.message; });
+  });
 }
 
 function renderAccount() {
