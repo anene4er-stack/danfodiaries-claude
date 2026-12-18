@@ -478,7 +478,7 @@ When sign-in is set up (`SUPABASE_URL` and `SUPABASE_ANON_KEY`), access depends 
 |---|---|---|
 | Signed out | none: the page asks people to create a free account | no |
 | Free account | Rhythm and Compensation | no |
-| Pro (`active` or `trialing` subscription) | all seven laws | yes |
+| Pro (`active` or `trialing` subscription, or complimentary Pro) | all seven laws | yes |
 
 The server enforces this in `src/access.js`; the page reads `GET /api/access` only to show which
 laws are locked. The plan is read from `user_subscriptions` with the person's own sign-in token,
@@ -486,5 +486,25 @@ so `supabase/billing.sql` must have been run; if the plan cannot be read, the pe
 on the free plan. Locked requests get 401 (sign in first) or 403 with
 "Join Pro to have access to all 7 laws and reflections." `/api/chat` and `/api/journal/reflect`
 also need Pro. Without sign-in set up (for example when running locally), everything stays open.
+
+#### Complimentary Pro for backers, investors and testers
+
+To give someone Pro without a subscription, add their email address to the `pro_grants` table:
+
+1. Run `supabase/pro_grants.sql` in the Supabase SQL Editor (once).
+2. In Supabase, keep **Confirm email** on (Authentication → Sign In / Providers → Email). Grants
+   match by email address, so without confirmation anyone could sign up with a backer's address
+   and receive their Pro.
+3. Add a row per person in Table Editor → `pro_grants`: `email`, `ends_on` (the last day of Pro,
+   for example `2028-06-30`; leave it empty for no end) and an optional `note` such as
+   "Kickstarter: Early bird". For many backers, use **Import data from CSV** with the columns
+   `email`, `ends_on` and `note` (Kickstarter's backer report can be trimmed to these).
+
+The person gets Pro as soon as they sign in with that email, whether their account is older or
+newer than the row. Their account panel shows "Complimentary Pro until …" instead of the
+Subscribe buttons, and `GET /api/access` includes `"grant": {"until": "2028-06-30"}`
+(`null` for no end). When `ends_on` has passed they are back on the free plan and can subscribe.
+To end a grant early, change `ends_on` or delete the row. A paying member is always shown their
+subscription rather than a grant.
 
 Live payment testing still needs to be completed before launch.
