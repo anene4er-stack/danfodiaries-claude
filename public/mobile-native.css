@@ -1,0 +1,63 @@
+/* Native-only presentation. The production browser website keeps its existing theme. */
+html.native-mobile {
+  color-scheme: dark;
+  background: #0b1426;
+  --mobile-bg: #0b1426;
+  --mobile-panel: #14213a;
+  --mobile-panel-raised: #1b2b48;
+  --mobile-gold: #d6b36a;
+  --mobile-gold-soft: #f0d99d;
+  --mobile-text: #f5f1e8;
+  --mobile-muted: #b8c1d1;
+  --mobile-line: rgba(214, 179, 106, .24);
+}
+html.native-mobile body {
+  width: 100%; max-width: none; min-height: 100vh; margin: 0;
+  padding: max(18px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+  color: var(--mobile-text);
+  background: radial-gradient(ellipse at top, #172744 0%, var(--mobile-bg) 58%);
+  font-size: 16px;
+}
+html.native-mobile h1, html.native-mobile h2, html.native-mobile h3 { color: var(--mobile-text); }
+html.native-mobile h1 { font-size: 1.65rem; letter-spacing: -.035em; }
+html.native-mobile .tagline, html.native-mobile footer, html.native-mobile .hint,
+html.native-mobile .help, html.native-mobile .reason, html.native-mobile .history-item .when,
+html.native-mobile .history-item .summary-line { color: var(--mobile-muted); }
+html.native-mobile header { padding-top: 8px; }
+html.native-mobile nav#tabs {
+  display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
+  padding: 8px 0 12px; margin: 12px -2px 8px; scrollbar-width: none;
+}
+html.native-mobile nav#tabs::-webkit-scrollbar { display: none; }
+html.native-mobile nav#tabs button {
+  flex: 0 0 auto; min-height: 42px; padding: 8px 15px;
+  border: 1px solid var(--mobile-line); background: var(--mobile-panel); color: var(--mobile-text);
+}
+html.native-mobile nav#tabs button[aria-selected="true"] {
+  border-color: var(--mobile-gold); background: linear-gradient(135deg, #725a2d, #3c321f); color: #fff7e5;
+}
+html.native-mobile .card, html.native-mobile fieldset, html.native-mobile .notice,
+html.native-mobile .hint.unsaved {
+  color: var(--mobile-text); background: var(--mobile-panel); border: 1px solid var(--mobile-line);
+  border-radius: 16px; box-shadow: 0 10px 28px rgba(0, 0, 0, .16);
+}
+html.native-mobile input, html.native-mobile select, html.native-mobile textarea, html.native-mobile pre {
+  color: var(--mobile-text); background: #0e1a2e; border: 1px solid var(--mobile-line); border-radius: 10px;
+}
+html.native-mobile button.primary, html.native-mobile button.small, html.native-mobile .mode button {
+  min-height: 42px; border: 1px solid var(--mobile-gold); border-radius: 10px;
+  background: var(--mobile-gold); color: #172033;
+}
+html.native-mobile .mode button[aria-pressed="true"] { background: var(--mobile-panel-raised); color: var(--mobile-gold-soft); }
+html.native-mobile .maxim, html.native-mobile a, html.native-mobile .about-laws dt a { color: var(--mobile-gold-soft); }
+html.native-mobile .pro-badge { background: var(--mobile-gold); color: #172033; }
+html.native-mobile .locked { border-left-color: var(--mobile-gold); }
+html.native-mobile .error { color: #ffd8d5; background: #542a32; }
+html.native-mobile footer { padding-bottom: 12px; font-size: .82rem; }
+@media (max-width: 420px) {
+  html.native-mobile body { padding-left: 13px; padding-right: 13px; }
+  html.native-mobile .card { padding: 14px; }
+  html.native-mobile .grid { grid-template-columns: minmax(0, 1fr); }
+  html.native-mobile .account-form { align-items: stretch; }
+  html.native-mobile .account-form input { flex-basis: 100%; min-height: 44px; }
+}
