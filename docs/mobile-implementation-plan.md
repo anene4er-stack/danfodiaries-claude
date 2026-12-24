@@ -1,6 +1,6 @@
 # 7 Laws App — iOS and Android implementation plan
 
-**Status:** Planning baseline  
+**Status:** Foundation implementation committed; cloud builds pending first run  
 **Branch:** `mobile/ios-android-foundation`  
 **Production baseline:** `main` (preserve unchanged)  
 **Subscription pricing decision:** $8/month and $79/year
@@ -129,3 +129,15 @@ Android builds can be produced with Android Studio/SDK on a supported developmen
 3. Add Capacitor in this branch and generate native platform shells.
 4. Create the mobile-first navigation/dashboard design and responsive implementation.
 5. Establish a staging environment and mobile billing architecture before connecting production store products.
+
+
+## 11. Foundation implementation progress
+
+Committed on the isolated mobile development branch:
+- Capacitor 8.7.2 configuration using the existing public web assets.
+- Native-only premium navy and warm-gold styling; the normal browser stylesheet/theme is not changed.
+- Native API URL routing to the existing HTTPS production API, while browser requests remain same-origin.
+- GitHub Actions cloud build workflow for an Android debug APK and an unsigned iOS simulator app.
+- Cloud build and release prerequisites documented in docs/cloud-mobile-builds.md.
+
+The Capacitor packages are pinned and installed in the mobile workflow without modifying the existing production dependency lockfile during this foundation stage. The app identifier com.sevenlaws.app is provisional and must be confirmed before store submission. The first workflow run still needs to verify the generated platform projects and build artifacts. Native authentication deep links, secure session storage, and Apple/Google purchase verification remain subsequent implementation work.
