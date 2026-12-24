@@ -1,6 +1,12 @@
 // 7 Laws App web page: one tab per law, an assessment form and a reflection box.
 // Everything from the server or the user is inserted as text, never as HTML.
 
+// Native builds use the live HTTPS API while the browser keeps same-origin requests.
+const IS_NATIVE_APP = Boolean(window.Capacitor?.isNativePlatform?.());
+if (IS_NATIVE_APP) document.documentElement.classList.add('native-mobile');
+const API_ORIGIN = IS_NATIVE_APP ? 'https://7laws.app' : '';
+const apiUrl = (path) => `${API_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
+
 // ---------- DOM helpers ----------
 
 function h(tag, attrs = {}, ...children) {
@@ -499,7 +505,7 @@ function track(event, props = {}) {
   const id = visitorId();
   if (!id) return;
   try {
-    fetch('/api/events', {
+    fetch(apiUrl('/api/events'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ event, visitorId: id, props }),
@@ -768,7 +774,7 @@ function renderAccount() {
 
 async function loadAccount() {
   try {
-    const config = await (await fetch('/api/config')).json();
+    const config = await (await fetch(apiUrl('/api/config'))).json();
     signInConfig = config.signIn || null;
   } catch { signInConfig = null; }
   current = readSession();
@@ -806,7 +812,7 @@ async function api(path, body, method = body === undefined ? 'GET' : 'POST', ext
   const headers = { ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
+  const res = await fetch(apiUrl(path), body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({ error: `The server answered ${res.status}.` }));
   if (res.status === 401 && current) { writeSession(null); renderAccount(); }
   if (!res.ok) throw new Error(data.error || `The server answered ${res.status}.`);
