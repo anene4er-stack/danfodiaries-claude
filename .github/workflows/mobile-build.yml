@@ -2,6 +2,9 @@ name: Mobile builds
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'mobile/**'
   pull_request:
     branches: [main]
     paths:
@@ -27,6 +30,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - run: node --check public/app.js
       - name: Install pinned Capacitor toolchain
         run: npm install --no-save --package-lock=false @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2 @capacitor/ios@8.7.2
       - name: Generate and sync Android project
