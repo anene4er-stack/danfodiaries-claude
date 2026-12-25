@@ -6,6 +6,9 @@ const IS_NATIVE_APP = Boolean(window.Capacitor?.isNativePlatform?.());
 if (IS_NATIVE_APP) document.documentElement.classList.add('native-mobile');
 const API_ORIGIN = IS_NATIVE_APP ? 'https://7laws.app' : '';
 const apiUrl = (path) => `${API_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
+// App stores don't allow selling Pro through the web's Stripe checkout, so the native app shows
+// no prices or subscribe buttons until store purchases are built.
+const NATIVE_NO_PURCHASE = 'Pro isn’t available to buy in the app yet.';
 
 // ---------- DOM helpers ----------
 
@@ -595,6 +598,9 @@ function lockedNotice(kind, lawId) {
   if (signedOut) {
     status.textContent = 'Free accounts include the Rhythm and Compensation assessments.';
     box.append(status, h('button', { type: 'button', class: 'small', onclick: goToSignIn }, 'Sign in or create an account'));
+  } else if (IS_NATIVE_APP) {
+    status.textContent = NATIVE_NO_PURCHASE;
+    box.append(status);
   } else {
     status.textContent = 'Pro is $8 a month or $79 a year.';
     box.append(status, checkoutButtons(status));
@@ -685,7 +691,7 @@ function renderBilling(box) {
   const monthly = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'monthly' }) }, 'Subscribe — $8/month');
   const annual = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/checkout', { plan: 'annual' }) }, 'Subscribe — $79/year');
   const portal = h('button', { type: 'button', class: 'small', onclick: () => action('/api/billing/portal', {}) }, 'Manage billing');
-  panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
+  if (!IS_NATIVE_APP) panel.append(h('div', { class: 'billing-actions' }, monthly, annual, portal));
   box.append(panel);
   // Complimentary Pro (for backers and investors) is not a Stripe subscription, so it comes
   // from /api/access rather than the billing status.
@@ -701,7 +707,7 @@ function renderBilling(box) {
       ? `Pro membership active. Status: ${sub.status}.${sub.current_period_end ? ` Current period ends ${new Date(sub.current_period_end).toLocaleDateString()}.` : ''}${sub.cancel_at_period_end ? ' Cancellation is scheduled at period end.' : ''}`
       : grant
         ? `Complimentary Pro${until ? ` until ${until}` : ''}: all 7 laws and reflections. Thank you for your support.`
-        : `Free plan: the Rhythm and Compensation assessments. ${UPGRADE}`;
+        : `Free plan: the Rhythm and Compensation assessments. ${IS_NATIVE_APP ? NATIVE_NO_PURCHASE : UPGRADE}`;
     const isPro = result.plan === 'pro' || Boolean(grant);
     monthly.hidden = isPro;
     annual.hidden = isPro;
@@ -1104,9 +1110,9 @@ function showAbout() {
       h('h3', {}, 'Free and Pro'),
       h('ul', {},
         h('li', {}, h('strong', {}, 'Free account. '), 'The ', h('a', { href: '#rhythm' }, 'Rhythm'), ' and ', h('a', { href: '#compensation' }, 'Compensation'), ' assessments, saved to your History.'),
-        h('li', {}, h('strong', {}, 'Pro, $8 a month or $79 a year. '), 'All 7 laws and reflections.'),
+        h('li', {}, h('strong', {}, IS_NATIVE_APP ? 'Pro. ' : 'Pro, $8 a month or $79 a year. '), 'All 7 laws and reflections.'),
       ),
-      h('p', {}, UPGRADE),
+      h('p', {}, IS_NATIVE_APP ? NATIVE_NO_PURCHASE : UPGRADE),
     ) : '',
     h('section', { class: 'card' },
       h('h3', {}, 'The seven laws'),

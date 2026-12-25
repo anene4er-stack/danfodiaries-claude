@@ -1,0 +1,10 @@
+{
+  "appId": "com.sevenlaws.app",
+  "appName": "7 Laws App",
+  "webDir": "public",
+  "ios": { "contentInset": "automatic" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

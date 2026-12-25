@@ -9,6 +9,9 @@ The mobile development branch uses GitHub Actions as the cloud build environment
 - Capacitor packages are installed without changing the existing production dependency lockfile during this foundation stage.
 - The public directory is the Capacitor web asset directory. The Netlify publish directory and production API deployment are not changed.
 - Native requests to /api/* are routed to https://7laws.app; browser requests remain same-origin.
+- The Capacitor settings are in capacitor.config.json. (A capacitor.config.ts file needs TypeScript installed, which this project doesn't have; that is what failed the first two cloud builds.)
+- CapacitorHttp is enabled, so the app's requests go through the phone's native networking. Inside the app, pages come from capacitor://localhost (iOS) or https://localhost (Android), and 7laws.app sends no cross-origin (CORS) headers, so plain web-view requests to the API would be blocked. Native HTTP avoids that without changing the production server. Keep app requests to plain JSON (no streamed responses), which native HTTP handles.
+- The app shows no prices, Subscribe buttons or Stripe billing links: app stores don't allow selling Pro through the web checkout. Members still see their plan (free, Pro or complimentary). Store purchases replace this before release.
 - The iOS job creates an unsigned simulator build. The Android job creates a debug APK. Neither artifact is a store-ready signed release.
 
 ## Run a cloud build
