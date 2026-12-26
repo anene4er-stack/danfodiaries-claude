@@ -10,6 +10,7 @@ on:
     paths:
       - 'public/**'
       - 'capacitor.config.json'
+      - 'scripts/mobile-app-links.mjs'
       - '.github/workflows/mobile-build.yml'
 
 permissions:
@@ -31,12 +32,16 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: node --check public/app.js
+      # --save (in this build's copy only, never committed) so Capacitor finds the App plugin,
+      # which reports sign-in links that open the app.
       - name: Install pinned Capacitor toolchain
-        run: npm install --no-save --package-lock=false @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2 @capacitor/ios@8.7.2
+        run: npm install --save-exact --package-lock=false --no-audit --no-fund @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2 @capacitor/ios@8.7.2 @capacitor/app@8.1.3
       - name: Generate and sync Android project
         run: |
           npx cap add android
+          node scripts/mobile-app-links.mjs android
           npx cap sync android
+          grep -q "capacitor-app" android/capacitor.settings.gradle
       - name: Build Android debug APK
         run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v7
@@ -56,12 +61,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # --save (in this build's copy only, never committed) so Capacitor finds the App plugin,
+      # which reports sign-in links that open the app.
       - name: Install pinned Capacitor toolchain
-        run: npm install --no-save --package-lock=false @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2 @capacitor/ios@8.7.2
+        run: npm install --save-exact --package-lock=false --no-audit --no-fund @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2 @capacitor/ios@8.7.2 @capacitor/app@8.1.3
       - name: Generate and sync iOS project
         run: |
           npx cap add ios
+          node scripts/mobile-app-links.mjs ios
           npx cap sync ios
+          plutil -lint ios/App/App/Info.plist
+          grep -q "CapacitorApp" ios/App/CapApp-SPM/Package.swift
       - name: Build iOS simulator app
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
       - uses: actions/upload-artifact@v7

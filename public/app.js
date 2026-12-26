@@ -634,9 +634,12 @@ async function supabaseAuth(path, body) {
   return data;
 }
 
-// Where Supabase's email links send people back to: this page, wherever it is hosted.
-// Supabase only follows it if the address is allowed under Authentication → URL Configuration.
-const redirectTo = () => `${location.origin}${location.pathname}`;
+// Where Supabase's email links send people back to: this page, wherever it is hosted. In the
+// iOS and Android apps it is the app's own link, which the phone opens in the app (registered in
+// the native projects by scripts/mobile-app-links.mjs; the scheme is the app id). Supabase only
+// follows an address that is allowed under Authentication → URL Configuration → Redirect URLs.
+const APP_LINK = 'com.sevenlaws.app://auth-callback';
+const redirectTo = () => (IS_NATIVE_APP ? APP_LINK : `${location.origin}${location.pathname}`);
 
 // After a confirmation link, Supabase returns here with the session (or an error) in the
 // address after "#". Returns { session } or { error } for such an address, otherwise null.
@@ -753,11 +756,13 @@ function renderAccount() {
         const data = await supabaseAuth(`signup?redirect_to=${encodeURIComponent(redirectTo())}`, { email: email.value, password: password.value });
         track('signup');
         if (data.access_token) { writeSession(toSession(data, email.value)); renderAccount(); saveUnsaved(); return; }
-        note.textContent = `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it, then sign in here. No email after 10 minutes? Use “Resend confirmation email”.`;
+        note.textContent = IS_NATIVE_APP
+          ? `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it on this phone and it brings you back to the app, signed in. No email after 10 minutes? Use “Resend confirmation email”.`
+          : `We asked for a confirmation email to be sent to ${email.value}. Check your inbox and spam folder; it can take a few minutes. Open the link in it, then sign in here. No email after 10 minutes? Use “Resend confirmation email”.`;
         resend.hidden = false;
       } else if (action === 'resend') {
         await supabaseAuth(`resend?redirect_to=${encodeURIComponent(redirectTo())}`, { type: 'signup', email: email.value });
-        note.textContent = `Asked for another confirmation email for ${email.value}. Check your inbox and spam folder. If you already confirmed, just sign in.`;
+        note.textContent = `Asked for another confirmation email for ${email.value}. Check your inbox and spam folder.${IS_NATIVE_APP ? ' Open its link on this phone.' : ''} If you already confirmed, just sign in.`;
       } else {
         const data = await supabaseAuth('token?grant_type=password', { email: email.value, password: password.value });
         writeSession(toSession(data, email.value));
@@ -787,6 +792,7 @@ async function loadAccount() {
     signInConfig = config.signIn || null;
   } catch { signInConfig = null; }
   current = readSession();
+  accountLoaded();
   // Stripe sends people back with ?billing=success or ?billing=cancelled.
   const billing = new URLSearchParams(location.search).get('billing');
   if (billing === 'success' || billing === 'cancelled') {
@@ -798,22 +804,60 @@ async function loadAccount() {
   const redirect = signInConfig ? readAuthRedirect(location.hash) : null;
   if (redirect) {
     history.replaceState(null, '', `${location.pathname}${location.search}`);
-    if (redirect.session) {
-      writeSession(redirect.session);
-      if (!current.email) {
-        try {
-          const res = await fetch(`${signInConfig.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
-            headers: { apikey: signInConfig.supabaseAnonKey, Authorization: `Bearer ${current.accessToken}` },
-          });
-          if (res.ok) writeSession({ ...current, email: (await res.json()).email });
-        } catch { /* the email is only for display */ }
-      }
-    } else {
-      notice = `That link did not work: ${redirect.error.replace(/\.?$/, '.')} Sign in, or use “Resend confirmation email”.`;
-      noticeIsError = true;
-    }
+    await useAuthRedirect(redirect);
   }
   renderAccount();
+}
+
+// Signs in with the session from a confirmation link, or keeps the link's error to show in the
+// sign-in box.
+async function useAuthRedirect(redirect) {
+  if (redirect.session) {
+    writeSession(redirect.session);
+    if (!current.email) {
+      try {
+        const res = await fetch(`${signInConfig.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`, {
+          headers: { apikey: signInConfig.supabaseAnonKey, Authorization: `Bearer ${current.accessToken}` },
+        });
+        if (res.ok) writeSession({ ...current, email: (await res.json()).email });
+      } catch { /* the email is only for display */ }
+    }
+  } else {
+    notice = `That link did not work: ${redirect.error.replace(/\.?$/, '.')} Sign in, or use “Resend confirmation email”.`;
+    noticeIsError = true;
+  }
+}
+
+// Resolves once the sign-in settings and any saved session are known.
+let accountLoaded;
+const accountReady = new Promise((resolve) => { accountLoaded = resolve; });
+
+// ---------- Sign-in links that open the app ----------
+// When a confirmation email's link opens the app, Capacitor's App plugin reports the address:
+// as an event if the app was already running, or as the launch address if the link started it.
+// Both can report the same link, so each is used once. Without the plugin nothing happens here.
+const usedAppLinks = new Set();
+async function openAppLink(url) {
+  if (typeof url !== 'string' || !url.startsWith(APP_LINK) || usedAppLinks.has(url)) return;
+  usedAppLinks.add(url);
+  await accountReady;
+  // Supabase puts the session after "#"; some errors come after "?".
+  const query = url.includes('?') ? url.slice(url.indexOf('?') + 1).split('#')[0] : '';
+  const fragment = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
+  const redirect = signInConfig ? readAuthRedirect(`#${[fragment, query].filter(Boolean).join('&')}`) : null;
+  if (!redirect) return;
+  await useAuthRedirect(redirect);
+  if (redirect.session) accountNote = 'Your email is confirmed and you are signed in.';
+  renderAccount();
+  if (location.hash !== '#profile') location.hash = 'profile';
+}
+
+function listenForAppLinks() {
+  const cap = window.Capacitor;
+  try {
+    if (typeof cap?.addListener === 'function') cap.addListener('App', 'appUrlOpen', (event) => { openAppLink(event?.url); });
+    if (typeof cap?.nativePromise === 'function') cap.nativePromise('App', 'getLaunchUrl', {}).then((r) => openAppLink(r?.url), () => {});
+  } catch { /* without the App plugin, confirmation links open the website instead */ }
 }
 
 async function api(path, body, method = body === undefined ? 'GET' : 'POST', extraHeaders = {}) {
@@ -1173,6 +1217,7 @@ function lastLaw() {
 }
 
 function buildNativeShell() {
+  listenForAppLinks();
   accountBox = document.getElementById('account');
   accountHome = accountBox.parentNode;
   document.body.append(h('nav', { class: 'app-tabbar', 'aria-label': 'Main' },

@@ -1,6 +1,6 @@
 # 7 Laws App — iOS and Android implementation plan
 
-**Status:** Foundation, cloud builds, and mobile navigation and dashboard committed  
+**Status:** Foundation, cloud builds, mobile navigation and dashboard, and sign-in links committed  
 **Branch:** `mobile/ios-android-foundation`  
 **Production baseline:** `main` (preserve unchanged)  
 **Subscription pricing decision:** $8/month and $79/year
@@ -166,5 +166,11 @@ Inside the iOS and Android apps only (the website keeps its header tabs and is u
 Analytics counts the new screens as pages (home, laws, journal, profile). Assessments, reflections,
 access rules and History still come from the existing API unchanged.
 
-Still to do: sign-in email links that return to the app (deep links), secure session storage,
-store purchases, offline messages, and testing on real phones and screen readers.
+## 13. Sign-in links that open the app
+
+Confirmation emails sent from the app link to com.sevenlaws.app://auth-callback, which the phone
+opens in the app; the app signs the person in and shows it on the Profile tab. Details, and the
+one-time Supabase Redirect URLs setting, are in docs/cloud-mobile-builds.md ("Sign-in links").
+
+Still to do: secure session storage, store purchases, offline messages, and testing on real
+phones and screen readers.
