@@ -18,6 +18,12 @@ test('only known events, visitor ids and properties are accepted', () => {
   assert.deepEqual(clean, { event: 'assessment_run', visitorId: VISITOR, properties: { law: 'rhythm' } });
 });
 
+test('the mobile app screens are counted as pages', () => {
+  for (const page of ['home', 'laws', 'journal', 'profile']) {
+    assert.deepEqual(cleanEvent({ event: 'page_view', visitorId: VISITOR, props: { page } }).properties, { page });
+  }
+});
+
 test('events go to PostHog only when POSTHOG_KEY is set, and are always logged', async () => {
   const lines = [];
   const calls = [];

@@ -9,6 +9,8 @@ const apiUrl = (path) => `${API_ORIGIN}${path.startsWith('/') ? path : `/${path}
 // App stores don't allow selling Pro through the web's Stripe checkout, so the native app shows
 // no prices or subscribe buttons until store purchases are built.
 const NATIVE_NO_PURCHASE = 'Pro isn’t available to buy in the app yet.';
+// Where to sign in: the website has the sign-in box at the top; the app has it on the Profile tab.
+const SIGN_IN_AT = IS_NATIVE_APP ? 'on the Profile tab' : 'at the top of the page';
 
 // ---------- DOM helpers ----------
 
@@ -556,6 +558,7 @@ function markTabs() {
 }
 
 function goToSignIn() {
+  if (IS_NATIVE_APP && location.hash !== '#profile') { focusSignIn = true; location.hash = 'profile'; return; }
   const input = document.querySelector('#account input[type="email"]');
   if (!input) return;
   input.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -846,7 +849,7 @@ function withoutSaved(result) {
 function savedNote(result) {
   if (result && result.saved) return h('p', { class: 'hint saved' }, 'Saved to your ', h('a', { href: '#history' }, 'History'), '.');
   if (result && 'saved' in result) return h('p', { class: 'hint' }, 'This could not be saved to your History this time.');
-  if (signInConfig && !current) return h('p', { class: 'hint' }, 'Sign in at the top of the page to save results to your History.');
+  if (signInConfig && !current) return h('p', { class: 'hint' }, `Sign in ${SIGN_IN_AT} to save results to your History.`);
   return null;
 }
 
@@ -866,9 +869,9 @@ function assessmentNote(lawId, request, result, session = {}) {
   if (current) {
     writeSession(null);
     renderAccount();
-    note.textContent = 'Your sign-in had expired, so this result was not saved. Sign in again at the top of the page and it will be saved to your History.';
+    note.textContent = `Your sign-in had expired, so this result was not saved. Sign in again ${SIGN_IN_AT} and it will be saved to your History.`;
   } else {
-    note.textContent = 'Not saved: you are not signed in. Sign in at the top of the page and this result will be saved to your History.';
+    note.textContent = `Not saved: you are not signed in. Sign in ${SIGN_IN_AT} and this result will be saved to your History.`;
   }
   unsaved.push({ lawId, request, note, session });
   if (unsaved.length > MAX_UNSAVED) unsaved.shift();
@@ -1020,7 +1023,7 @@ async function showHistory() {
   const main = document.getElementById('law');
   const heading = [h('h2', {}, 'History'), h('p', {}, 'Your saved assessments and reflections, newest first. An assessment and a reflection done in the same visit to a law are kept together as one session. Only you can see them.')];
   if (!signInConfig) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'History needs sign-in, which is not set up on this site.')); return; }
-  if (!current) { main.replaceChildren(...heading, h('p', { class: 'hint' }, 'Sign in at the top of the page to see your History. Assessments and reflections you run while signed in are saved here.')); return; }
+  if (!current) { main.replaceChildren(...heading, h('p', { class: 'hint' }, `Sign in ${SIGN_IN_AT} to see your History. Assessments and reflections you run while signed in are saved here.`)); return; }
 
   main.replaceChildren(...heading, h('p', { class: 'loading' }, 'Loading…'));
   let data;
@@ -1096,10 +1099,11 @@ const ABOUT_LAWS = [
 function showAbout() {
   const main = document.getElementById('law');
   main.replaceChildren(
+    ...backLink('profile', 'Profile'),
     h('h2', {}, 'About 7 Laws App'),
-    h('p', {}, 'Seven laws for reading your life and work. Each law turns a set of ideas into a self-check you can fill in. Pick a law below, or use the tabs above.'),
+    h('p', {}, `Seven laws for reading your life and work. Each law turns a set of ideas into a self-check you can fill in. ${IS_NATIVE_APP ? 'Pick a law below.' : 'Pick a law below, or use the tabs above.'}`),
     h('section', { class: 'card' },
-      h('h3', {}, 'Two things on every tab'),
+      h('h3', {}, IS_NATIVE_APP ? 'Two things for every law' : 'Two things on every tab'),
       h('ol', {},
         h('li', {}, h('strong', {}, 'Assessment. '), 'Answer a short form, mostly 1–5 ratings and a few choices. The page scores your answers with fixed rules and returns a diagnosis plus numbered recommendations, each with a reason and an action. This does not use Claude, so it gives the same answer every time.'),
         h('li', {}, h('strong', {}, 'Reflection. '), 'Paste a journal entry and Claude reads it through the lens of that law. This only works where an Anthropic API key is set up; otherwise you will see a message saying so.'),
@@ -1122,6 +1126,270 @@ function showAbout() {
       ])),
     ),
   );
+}
+
+// ---------- The app: tab bar, Home, Laws, Journal and Profile ----------
+// The iOS and Android apps have a tab bar at the bottom and screens of their own. The website
+// keeps its header tabs: nothing in this section runs there.
+
+const LAST_LAW_KEY = 'dd-last-law';
+const NATIVE_TABS = [['home', 'Home'], ['laws', 'Laws'], ['journal', 'Journal'], ['history', 'History'], ['profile', 'Profile']];
+const NATIVE_PAGES = new Set([...NATIVE_TABS.map(([id]) => id), 'about']);
+// Simple line icons on a 24-unit grid.
+const ICONS = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  laws: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  journal: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  history: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+};
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+let accountBox = null; // the sign-in form, or "Signed in as" and the plan: shown on the Profile tab
+let accountHome = null; // where the box waits, hidden, while another screen is shown
+let shownPage = null;
+let focusSignIn = false;
+// A journal entry being written, kept while the app is open so switching tabs doesn't lose it.
+// It is never stored on the phone.
+const journalDraft = { law: '', title: '', content: '' };
+
+function rememberLaw(id) {
+  try { localStorage.setItem(LAST_LAW_KEY, id); } catch { /* only used to suggest where to continue */ }
+}
+function lastLaw() {
+  try {
+    const id = localStorage.getItem(LAST_LAW_KEY);
+    return LAWS.some((l) => l.id === id) ? id : null;
+  } catch { return null; }
+}
+
+function buildNativeShell() {
+  accountBox = document.getElementById('account');
+  accountHome = accountBox.parentNode;
+  document.body.append(h('nav', { class: 'app-tabbar', 'aria-label': 'Main' },
+    NATIVE_TABS.map(([id, label]) => h('a', { href: `#${id}`, 'data-tab': id }, icon(id), h('span', {}, label)))));
+}
+
+// A link back to the screen above this one, shown only in the app.
+function backLink(hash, label) {
+  return IS_NATIVE_APP ? [h('a', { class: 'app-back', href: `#${hash}` }, `‹ ${label}`)] : [];
+}
+
+function nativeRoute(countView) {
+  const id = location.hash.slice(1);
+  const isLaw = LAWS.some((l) => l.id === id);
+  const page = isLaw || NATIVE_PAGES.has(id) ? id : 'home';
+  if (countView) track('page_view', { page });
+  const tab = isLaw ? 'laws' : page === 'about' ? 'profile' : page;
+  document.querySelectorAll('.app-tabbar a').forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  if (page !== shownPage) window.scrollTo(0, 0);
+  shownPage = page;
+  if (page !== 'profile') accountHome.append(accountBox);
+  if (isLaw) { rememberLaw(id); return showLaw(id); }
+  if (page === 'history') return showHistory();
+  if (page === 'about') return showAbout();
+  if (page === 'laws') return showLaws();
+  if (page === 'journal') return showJournal();
+  if (page === 'profile') return showProfile();
+  return showHome();
+}
+
+// The signed-in person's saved items, or null when signed out or they can't be loaded.
+async function historyItems() {
+  if (!signInConfig || !current) return null;
+  try { return (await api('/api/history')).items || []; } catch { return null; }
+}
+
+const lawName = (id) => `Law of ${LAW_NAMES[id] || id}`;
+const maximOf = (id) => ABOUT_LAWS.find(([lawId]) => lawId === id)?.[2] || '';
+
+// The person's plan in a few words, for the Home screen.
+function planCard() {
+  if (!access?.tiers) return '';
+  if (!current) {
+    return h('section', { class: 'card app-plan' },
+      h('span', { class: 'plan-chip' }, 'Not signed in'),
+      h('p', {}, 'Create a free account to use the Rhythm and Compensation assessments and keep your results.'),
+      h('a', { class: 'app-button', href: '#profile', onclick: () => { focusSignIn = true; } }, 'Sign in or create an account'));
+  }
+  if (access.plan === 'pro') {
+    return h('section', { class: 'card app-plan' },
+      h('span', { class: 'plan-chip pro' }, access.grant ? 'Complimentary Pro' : 'Pro'),
+      h('p', {}, 'All 7 laws and reflections are open to you.'));
+  }
+  return h('section', { class: 'card app-plan' },
+    h('span', { class: 'plan-chip' }, 'Free plan'),
+    h('p', {}, `The Rhythm and Compensation assessments are open to you. ${NATIVE_NO_PURCHASE}`));
+}
+
+function showHome() {
+  const main = document.getElementById('law');
+  const last = lastLaw();
+  const resume = last && canUse(last);
+  const start = resume ? last : ['rhythm', ...LAWS.map((l) => l.id)].find(canUse) || 'rhythm';
+  const progress = h('section', { class: 'card app-progress' }, h('h3', {}, 'Your progress'),
+    current ? h('p', { class: 'loading' }, 'Loading…')
+      : h('p', { class: 'hint' }, signInConfig ? 'Sign in to keep your results and see your progress here.' : 'Your progress shows here when you are signed in.'));
+  const recent = h('section', { class: 'card app-recent' }, h('h3', {}, 'Recent activity'),
+    current ? h('p', { class: 'loading' }, 'Loading…') : h('p', { class: 'hint' }, 'Nothing yet.'));
+  main.replaceChildren(
+    h('h2', { class: 'app-title' }, current ? 'Welcome back' : 'Welcome'),
+    h('p', { class: 'app-sub' }, 'Seven laws for reading your life and work.'),
+    planCard(),
+    continueCard(start, resume),
+    h('div', { class: 'app-actions' },
+      h('a', { class: 'app-action', href: '#laws' }, icon('laws'), h('span', {}, 'Run an assessment')),
+      h('a', { class: 'app-action', href: '#journal' }, icon('journal'), h('span', {}, 'Write in your journal'))),
+    progress,
+    recent,
+  );
+  if (current) fillHome(progress, recent, !last);
+}
+
+// "Continue" with the law last opened on this phone (or, after loading History, the law of
+// the latest saved item); "Start here" for someone new.
+function continueCard(id, resume) {
+  return h('a', { class: 'card app-continue', href: `#${id}` },
+    h('span', { class: 'eyebrow' }, resume ? 'Continue' : 'Start here'),
+    h('strong', {}, lawName(id)),
+    h('span', { class: 'maxim' }, `“${maximOf(id)}”`));
+}
+
+async function fillHome(progress, recent, suggestFromHistory) {
+  const items = await historyItems();
+  if (!progress.isConnected) return;
+  const latestLaw = items?.[0]?.law;
+  if (suggestFromHistory && latestLaw && canUse(latestLaw)) document.querySelector('.app-continue')?.replaceWith(continueCard(latestLaw, true));
+  if (!items) {
+    progress.replaceChildren(h('h3', {}, 'Your progress'), h('p', { class: 'hint' }, 'Your progress could not be loaded. Open Home again in a moment to retry.'));
+    recent.remove();
+    return;
+  }
+  const assessed = new Set(items.filter((i) => i.kind === 'assessment').map((i) => i.law));
+  const count = (kind) => items.filter((i) => i.kind === kind).length;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  progress.replaceChildren(
+    h('h3', {}, 'Your progress'),
+    h('p', { class: 'app-progress-line' }, h('strong', {}, `${assessed.size} of 7`), ' laws assessed'),
+    h('ol', { class: 'app-dots', 'aria-label': 'Laws assessed' }, LAWS.map((l) =>
+      h('li', { class: assessed.has(l.id) ? 'done' : '' },
+        LAW_NAMES[l.id], h('span', { class: 'visually-hidden' }, assessed.has(l.id) ? ': assessed' : ': not yet')))),
+    h('p', { class: 'hint' }, `${plural(count('assessment'), 'assessment')} · ${plural(count('reflection'), 'reflection')}${items.length >= 100 ? ' in your latest 100 items' : ''}`),
+  );
+  const units = groupHistory(items).slice(0, 3);
+  recent.replaceChildren(
+    h('h3', {}, 'Recent activity'),
+    units.length
+      ? h('ul', { class: 'app-recent-list' }, units.map((unit) => {
+        const kinds = [...new Set(unit.map((i) => i.kind))].sort();
+        const latest = unit[unit.length - 1];
+        return h('li', {}, h('a', { href: '#history' },
+          h('span', { class: 'app-recent-top' }, kinds.map((k) => h('span', { class: 'badge' }, KIND_NAMES[k] || k)),
+            h('strong', {}, LAW_NAMES[latest.law] || latest.law), h('span', { class: 'when' }, when(latest.created_at))),
+          h('span', { class: 'summary-line' }, historySummary(latest))));
+      }))
+      : h('p', { class: 'hint' }, 'Nothing saved yet. Run an assessment or write in your journal and it will show here.'),
+    units.length ? h('a', { class: 'app-more', href: '#history' }, 'See all in History ›') : '',
+  );
+}
+
+function showLaws() {
+  const main = document.getElementById('law');
+  const badges = access?.tiers && access.plan !== 'pro';
+  main.replaceChildren(
+    h('h2', { class: 'app-title' }, 'The seven laws'),
+    h('p', { class: 'app-sub' }, 'Each law has an assessment you fill in, and a reflection on a journal entry.'),
+    h('div', { class: 'app-law-list' }, ABOUT_LAWS.map(([id, name, maxim, what], i) =>
+      h('a', { class: 'card app-law', href: `#${id}` },
+        h('span', { class: 'app-law-num', 'aria-hidden': 'true' }, String(i + 1)),
+        h('span', { class: 'app-law-text' },
+          h('strong', {}, `Law of ${name}`,
+            badges ? h('span', { class: access.freeLaws.includes(id) ? 'free-badge' : 'pro-badge' }, access.freeLaws.includes(id) ? 'Free' : 'Pro') : ''),
+          h('span', { class: 'maxim' }, `“${maxim}”`),
+          h('span', { class: 'app-law-what' }, what))))),
+  );
+}
+
+function showJournal() {
+  const main = document.getElementById('law');
+  const heading = [
+    h('h2', { class: 'app-title' }, 'Journal'),
+    h('p', { class: 'app-sub' }, 'Write an entry, pick a law, and Claude reads your entry through it.'),
+  ];
+  if (!canReflect()) {
+    main.replaceChildren(...heading, h('section', { class: 'card' }, lockedNotice('reflection')));
+    return;
+  }
+  journalDraft.law ||= lastLaw() || 'rhythm';
+  const lawSelect = h('select', { value: journalDraft.law }, LAWS.map((l) => h('option', { value: l.id }, lawName(l.id))));
+  const title = h('input', { type: 'text', placeholder: 'Title (optional)', maxlength: 200, value: journalDraft.title });
+  const entry = h('textarea', { placeholder: 'Write or paste a journal entry…', value: journalDraft.content });
+  lawSelect.addEventListener('change', () => { journalDraft.law = lawSelect.value; });
+  title.addEventListener('input', () => { journalDraft.title = title.value; });
+  entry.addEventListener('input', () => { journalDraft.content = entry.value; });
+  const out = h('div');
+  const button = h('button', { type: 'submit', class: 'primary' }, 'Reflect with Claude');
+  const form = h('form', { class: 'card app-journal' },
+    h('label', {}, 'Read it through', lawSelect), h('label', {}, 'Title', title), h('label', {}, 'Journal entry', entry), button);
+  const recent = h('section', { class: 'app-journal-recent' });
+  const loadRecent = async () => {
+    const items = await historyItems();
+    if (!items || !recent.isConnected) return;
+    const reflections = items.filter((i) => i.kind === 'reflection').slice(0, 5);
+    recent.replaceChildren(h('h3', {}, 'Recent reflections'),
+      ...(reflections.length ? reflections.map((item) => renderHistoryUnit([item], loadRecent))
+        : [h('p', { class: 'hint' }, 'Your reflections will show here.')]));
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!entry.value.trim()) { out.replaceChildren(h('p', { class: 'error' }, 'Write a journal entry first.')); return; }
+    const law = lawSelect.value;
+    button.disabled = true;
+    out.replaceChildren(h('p', { class: 'hint' }, 'Claude is reading your entry…'));
+    try {
+      const r = await api(`/api/${law}/reflect`, { title: title.value || undefined, content: entry.value }, undefined, sessionHeaders());
+      out.replaceChildren(h('div', { class: 'result card reflection' },
+        h('p', { class: 'eyebrow' }, `Through the ${lawName(law)}`), h('h3', {}, r.title), markdown(r.reflection)), savedNote(r) || '');
+      track('reflection_written', { law });
+      loadRecent();
+    } catch (err) {
+      out.replaceChildren(h('p', { class: 'error' }, err.message));
+    } finally {
+      button.disabled = false;
+    }
+  });
+  main.replaceChildren(...heading, form, out, recent);
+  loadRecent();
+}
+
+function showProfile() {
+  const main = document.getElementById('law');
+  main.replaceChildren(
+    h('h2', { class: 'app-title' }, 'Profile'),
+    signInConfig ? h('section', { class: 'card app-account' }, h('h3', {}, current ? 'Your account' : 'Sign in or create an account'), accountBox) : '',
+    h('section', { class: 'card' }, h('h3', {}, 'About'),
+      h('p', {}, h('a', { href: '#about' }, 'About 7 Laws App and the seven laws ›'))),
+    h('section', { class: 'card' }, h('h3', {}, 'Privacy'),
+      h('p', {}, 'Assessments are scored by fixed rules without calling Claude. Reflections send your journal entry to Claude.'),
+      h('p', {}, 'When you are signed in, your assessments and reflections are saved to your History, which only you can see and from which you can delete anything.'),
+      h('p', {}, 'We count visits, assessments and sign-ups anonymously to improve the app; journal text and email addresses are never included.')),
+  );
+  if (focusSignIn) {
+    focusSignIn = false;
+    accountBox.querySelector('input[type="email"]')?.focus();
+  }
 }
 
 // ---------- Page ----------
@@ -1188,6 +1456,7 @@ async function showLaw(id) {
   });
 
   main.replaceChildren(
+    ...backLink('laws', 'All laws'),
     h('h2', {}, fw.law.name),
     h('p', { class: 'maxim' }, `“${fw.law.maxim}”`),
     canUse(law.id)
@@ -1202,6 +1471,7 @@ async function showLaw(id) {
 // Shows the page for the address after "#". A redraw after sign-in passes false, so it is
 // not counted as another page view.
 function route(countView = true) {
+  if (IS_NATIVE_APP) return nativeRoute(countView);
   const id = location.hash.slice(1);
   const isLaw = id && id !== 'about' && LAWS.some((l) => l.id === id);
   if (countView) track('page_view', { page: id === 'history' ? 'history' : isLaw ? id : 'about' });
@@ -1212,6 +1482,7 @@ function route(countView = true) {
 }
 
 function init() {
+  if (IS_NATIVE_APP) { buildNativeShell(); window.addEventListener('hashchange', route); return; }
   const tabs = document.getElementById('tabs');
   tabs.append(h('button', { type: 'button', role: 'tab', 'data-id': 'about', onclick: () => { location.hash = 'about'; } }, 'About'));
   for (const law of LAWS) {

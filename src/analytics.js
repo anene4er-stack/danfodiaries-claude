@@ -21,7 +21,8 @@ export const LAWS = new Set([
   'correspondence', 'proportionality', 'cultivation', 'compensation', 'reciprocity', 'rhythm', 'polarity',
 ]);
 
-const PAGES = new Set(['about', 'history', ...LAWS]);
+// home, laws, journal and profile are screens in the iOS and Android apps.
+const PAGES = new Set(['about', 'history', 'home', 'laws', 'journal', 'profile', ...LAWS]);
 const VISITOR_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 // Returns { event, visitorId, properties } for a valid event, otherwise null.

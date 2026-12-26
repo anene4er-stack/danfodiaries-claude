@@ -1,6 +1,6 @@
 # 7 Laws App — iOS and Android implementation plan
 
-**Status:** Foundation implementation committed; cloud builds pending first run  
+**Status:** Foundation, cloud builds, and mobile navigation and dashboard committed  
 **Branch:** `mobile/ios-android-foundation`  
 **Production baseline:** `main` (preserve unchanged)  
 **Subscription pricing decision:** $8/month and $79/year
@@ -141,3 +141,30 @@ Committed on the isolated mobile development branch:
 - Cloud build and release prerequisites documented in docs/cloud-mobile-builds.md.
 
 The Capacitor packages are pinned and installed in the mobile workflow without modifying the existing production dependency lockfile during this foundation stage. The app identifier com.sevenlaws.app is provisional and must be confirmed before store submission. The first workflow run still needs to verify the generated platform projects and build artifacts. Native authentication deep links, secure session storage, and Apple/Google purchase verification remain subsequent implementation work.
+
+## 12. Mobile navigation and dashboard
+
+Inside the iOS and Android apps only (the website keeps its header tabs and is unchanged):
+
+- **Tab bar** at the bottom with five tabs: Home, Laws, Journal, History and Profile. It sits above
+  the phone's home indicator (safe areas), and each tab is at least 54 points tall. The phone's
+  back button goes back through screens.
+- **Home:** a greeting; the person's plan (not signed in, Free, Pro or Complimentary Pro); a
+  "Continue" card for the law last opened on this phone, or the latest law in their History
+  (or "Start here" with Rhythm for someone new); shortcuts to run an assessment or write in the
+  journal; progress (how many of the 7 laws they have assessed, and counts of assessments and
+  reflections); and their three most recent History sessions.
+- **Laws:** the seven laws as numbered cards with maxim and description, and Free or Pro tags for
+  anyone not on Pro. Each opens the existing law screen, which gains a "‹ All laws" link.
+- **Journal:** write an entry, choose which law Claude reads it through, and see recent
+  reflections. A half-written entry is kept while the app is open, never stored on the phone.
+  Free and signed-out members see that reflections need Pro, without prices.
+- **History:** the existing History screen.
+- **Profile:** sign-in or the account and plan, a link to About, and the privacy notes that the
+  website shows in its footer.
+
+Analytics counts the new screens as pages (home, laws, journal, profile). Assessments, reflections,
+access rules and History still come from the existing API unchanged.
+
+Still to do: sign-in email links that return to the app (deep links), secure session storage,
+store purchases, offline messages, and testing on real phones and screen readers.

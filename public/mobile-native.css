@@ -61,3 +61,132 @@ html.native-mobile footer { padding-bottom: 12px; font-size: .82rem; }
   html.native-mobile .account-form { align-items: stretch; }
   html.native-mobile .account-form input { flex-basis: 100%; min-height: 44px; }
 }
+
+/* ---------- App screens: tab bar, Home, Laws, Journal, Profile ---------- */
+html.native-mobile body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+html.native-mobile body > header, html.native-mobile body > footer { display: none; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+html.native-mobile input, html.native-mobile select { min-height: 44px; }
+html.native-mobile .app-title { margin: 8px 0 2px; font-size: 1.75rem; letter-spacing: -.03em; }
+html.native-mobile .app-sub { margin: 0 0 14px; color: var(--mobile-muted); }
+html.native-mobile .eyebrow {
+  display: block; margin: 0 0 2px; color: var(--mobile-gold); font-size: .72rem; font-weight: 800;
+  letter-spacing: .12em; text-transform: uppercase;
+}
+html.native-mobile .app-back {
+  display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0 2px;
+  font-weight: 800; text-decoration: none;
+}
+
+/* Tab bar */
+html.native-mobile .app-tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex;
+  padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  background: rgba(10, 18, 34, .96); border-top: 1px solid var(--mobile-line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+html.native-mobile .app-tabbar a {
+  flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 54px; color: var(--mobile-muted); font-size: .72rem; font-weight: 800; letter-spacing: .01em;
+  text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+html.native-mobile .app-tabbar svg {
+  width: 24px; height: 24px; padding: 3px 16px; box-sizing: content-box; border-radius: 999px;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+html.native-mobile .app-tabbar a[aria-current="page"] { color: var(--mobile-gold-soft); }
+html.native-mobile .app-tabbar a[aria-current="page"] svg { background: rgba(214, 179, 106, .18); }
+
+/* Home */
+html.native-mobile .app-plan p { margin: .45rem 0 0; }
+html.native-mobile .plan-chip {
+  display: inline-block; padding: 2px 10px; border: 1px solid var(--mobile-line); border-radius: 999px;
+  color: var(--mobile-muted); font-size: .78rem; font-weight: 800;
+}
+html.native-mobile .plan-chip.pro { border-color: var(--mobile-gold); background: var(--mobile-gold); color: #172033; }
+html.native-mobile .app-button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 12px; padding: 8px 16px;
+  border-radius: 10px; background: var(--mobile-gold); color: #172033; font-weight: 800; text-decoration: none;
+}
+html.native-mobile .app-continue {
+  position: relative; display: block; padding-right: 42px; color: var(--mobile-text); text-decoration: none;
+  background: linear-gradient(135deg, #24365a, var(--mobile-panel)); border-color: rgba(214, 179, 106, .5);
+}
+html.native-mobile .app-continue strong { display: block; font-size: 1.2rem; }
+html.native-mobile .app-continue .maxim { display: block; margin: 2px 0 0; }
+html.native-mobile .app-continue::after, html.native-mobile .app-law::after {
+  content: '›'; position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  color: var(--mobile-gold); font-size: 1.8rem; font-weight: 600;
+}
+html.native-mobile .app-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+html.native-mobile .app-action {
+  display: flex; flex-direction: column; gap: 10px; min-height: 92px; padding: 14px;
+  border: 1px solid var(--mobile-line); border-radius: 16px; background: var(--mobile-panel);
+  color: var(--mobile-text); font-weight: 800; line-height: 1.25; text-decoration: none;
+}
+html.native-mobile .app-action svg {
+  width: 26px; height: 26px; fill: none; stroke: var(--mobile-gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+html.native-mobile .app-progress h3, html.native-mobile .app-recent h3 { margin-top: 0; }
+html.native-mobile .app-progress-line { margin: 0 0 10px; }
+html.native-mobile .app-progress-line strong { color: var(--mobile-gold-soft); font-size: 1.45rem; }
+html.native-mobile .app-dots { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
+html.native-mobile .app-dots li {
+  padding: 3px 10px; border: 1px solid var(--mobile-line); border-radius: 999px;
+  color: var(--mobile-muted); font-size: .8rem; font-weight: 700;
+}
+html.native-mobile .app-dots li.done { border-color: var(--mobile-gold); background: rgba(214, 179, 106, .16); color: var(--mobile-gold-soft); }
+html.native-mobile .app-dots li.done::before { content: '✓'; margin-right: 4px; }
+html.native-mobile .app-recent-list { margin: 0; padding: 0; list-style: none; }
+html.native-mobile .app-recent-list a {
+  display: block; padding: 10px 0; border-top: 1px solid var(--mobile-line); color: var(--mobile-text); text-decoration: none;
+}
+html.native-mobile .app-recent-list li:first-child a { border-top: 0; padding-top: 2px; }
+html.native-mobile .app-recent-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html.native-mobile .app-recent-top .when { margin-left: auto; color: var(--mobile-muted); font-size: .8rem; }
+html.native-mobile .app-recent-list .summary-line {
+  display: -webkit-box; margin-top: 3px; overflow: hidden; color: var(--mobile-muted); font-size: .9rem;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+html.native-mobile .badge { border-color: var(--mobile-line); color: var(--mobile-gold-soft); }
+html.native-mobile .app-more { display: inline-flex; align-items: center; min-height: 40px; font-weight: 800; text-decoration: none; }
+
+/* Laws */
+html.native-mobile .app-law-list { display: grid; gap: 10px; }
+html.native-mobile .app-law {
+  position: relative; display: flex; gap: 12px; margin: 0; padding-right: 36px;
+  color: var(--mobile-text); text-decoration: none;
+}
+html.native-mobile .app-law-num {
+  flex: 0 0 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--mobile-gold);
+  border-radius: 50%; color: var(--mobile-gold-soft); font-weight: 800;
+}
+html.native-mobile .app-law-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html.native-mobile .app-law-text strong { font-size: 1.02rem; }
+html.native-mobile .app-law-text .maxim { margin: 0; font-size: .92rem; }
+html.native-mobile .app-law-what { color: var(--mobile-muted); font-size: .86rem; line-height: 1.4; }
+html.native-mobile .free-badge {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--mobile-gold); border-radius: 999px;
+  color: var(--mobile-gold-soft); font-size: .7rem; font-weight: 700; vertical-align: middle;
+}
+
+/* Journal and Profile */
+html.native-mobile .app-journal { display: flex; flex-direction: column; gap: 12px; }
+html.native-mobile .app-journal label { font-size: .9rem; font-weight: 700; }
+html.native-mobile .app-journal select, html.native-mobile .app-journal input { width: 100%; }
+html.native-mobile .app-journal textarea { min-height: 200px; }
+html.native-mobile .app-journal button.primary { margin-top: 0; }
+html.native-mobile .app-journal-recent h3 { margin-top: 1.4rem; }
+html.native-mobile .app-account h3 { margin-top: 0; }
+html.native-mobile .app-account #account { margin: 0; }
+html.native-mobile .app-account .billing-panel {
+  margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--mobile-line);
+  border-radius: 0; background: none; box-shadow: none;
+}
+html.native-mobile .app-account .billing-panel h3 { margin: 0 0 4px; font-size: 1rem; }
+html.native-mobile legend, html.native-mobile summary { color: var(--mobile-text); }
+html.native-mobile .card > h3:first-child { margin-top: 0; }
+html.native-mobile main#law > h2 { margin-top: 8px; font-size: 1.6rem; letter-spacing: -.03em; }
+html.native-mobile main#law > h2.app-title { font-size: 1.75rem; }
